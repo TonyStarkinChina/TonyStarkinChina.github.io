@@ -12,12 +12,24 @@
     "JavaScript", "TypeScript", "Python", "Node.js", "HTML / CSS",
     "Three.js", "React", "Git", "SQL", "Docker", "C / C++", "Linux"
   ];
-  const PALETTE = {
-    core: [79, 227, 255],     // cyan
-    alt: [156, 124, 255],     // violet
-    accent: [183, 255, 106],  // lime
-    overdrive: [255, 106, 170]
+  // 三套主题对应的 3D 配色（与 styles.css 的 body[data-theme] 一致）
+  const THEMES = {
+    precision: {
+      core: [169, 201, 255], alt: [220, 232, 250],
+      accent: [169, 201, 255], overdrive: [255, 255, 255]
+    },
+    aurora: {
+      core: [110, 212, 255], alt: [184, 234, 255],
+      accent: [110, 212, 255], overdrive: [255, 224, 150]
+    },
+    blueprint: {
+      core: [169, 204, 255], alt: [255, 107, 87],
+      accent: [255, 107, 87], overdrive: [255, 140, 100]
+    }
   };
+  function palette() {
+    return THEMES[document.body.dataset.theme || "precision"] || THEMES.precision;
+  }
   const FALLBACK_REPOS = [
     { name: "StarkIndustry", description: "代表代码项目占位：请替换为你想展示的项目简介", language: "JavaScript", stargazers_count: 0, html_url: "https://github.com/TonyStarkinChina", fork: false },
     { name: "project-alpha", description: "代码作品占位 02：一句话说明项目做了什么、解决什么问题", language: "Python", stargazers_count: 0, html_url: "https://github.com/TonyStarkinChina", fork: false },
@@ -61,6 +73,27 @@
     });
     setTimeout(finishBoot, 2200); // 兜底：绝不长时间挡住内容
   }
+
+  // ---------- 风格切换（精密 / 微光 / 蓝图）与渲染模式 ----------
+  const themeBtns = Array.from(document.querySelectorAll(".theme-btn"));
+  function applyTheme(name) {
+    const key = THEMES[name] ? name : "precision";
+    document.body.dataset.theme = key;
+    themeBtns.forEach((b) => b.classList.toggle("active", b.dataset.theme === key));
+    try { localStorage.setItem("tsc_theme", key); } catch (_) {}
+  }
+  themeBtns.forEach((btn) => btn.addEventListener("click", () => applyTheme(btn.dataset.theme)));
+  const urlParams = new URLSearchParams(window.location.search);
+  const savedTheme = (() => { try { return localStorage.getItem("tsc_theme"); } catch (_) { return null; } })();
+  applyTheme(urlParams.get("theme") || savedTheme);
+
+  const hudModeBtn = document.getElementById("mode-toggle");
+  function toggleRenderMode() {
+    state.solid = !state.solid;
+    hudMode.textContent = state.solid ? "SOLID" : "WIREFRAME";
+    showToast(state.solid ? "// 实体结构视图 · 按 V 回到线框" : "// 线框结构视图 · 按 V 切到实体");
+  }
+  if (hudModeBtn) hudModeBtn.addEventListener("click", toggleRenderMode);
 
   // ---------- 基础 UI ----------
   const yearEl = document.getElementById("year");
@@ -143,8 +176,8 @@
       card.dataset.lang = lang;
       card.innerHTML =
         '<div class="work-top">' +
-          '<span class="work-icon">NODE ' + String(i + 1).padStart(2, "0") + '</span>' +
-          '<span class="work-stars">★ ' + (r.stargazers_count || 0) + '</span>' +
+          '<span class="work-icon">REPO ' + String(i + 1).padStart(2, "0") + '</span>' +
+          '<span class="work-stars">' + (r.stargazers_count || 0) + ' STARS</span>' +
         '</div>' +
         '<h3>' + esc(r.name) + '</h3>' +
         '<p class="work-desc">' + esc(r.description || "暂无项目描述 · 可在 GitHub 仓库中补充 README") + '</p>' +
@@ -225,6 +258,13 @@
       if (d < 1.15) ICO_E.push([i, j]);
     }
   }
+  // 二十面体的 20 个三角面（用于实体渲染模式）
+  const ICO_F = [
+    [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
+    [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+    [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+    [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]
+  ];
   const OCT_V = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
   const OCT_E = [[0,2],[2,1],[1,3],[3,0],[0,4],[4,2],[2,5],[5,0],[1,4],[4,3],[3,5],[5,1]];
   const CUBE_V = [
@@ -234,7 +274,7 @@
   const CUBE_E = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
 
   const isMobile = () => W < 760;
-  const starCount = () => (isMobile() ? 55 : 120);
+  const starCount = () => (isMobile() ? 34 : 72);
   let stars = [];
   function buildStars() {
     stars = Array.from({ length: starCount() }, () => ({
@@ -258,6 +298,7 @@
     lastX: 0, lastY: 0,
     hovered: -1,
     overdrive: false,
+    solid: false,
     coreClicks: 0,
     lastCoreClick: 0,
     visible: true
@@ -335,13 +376,15 @@
 
   document.addEventListener("visibilitychange", () => { state.visible = !document.hidden; });
   window.addEventListener("keydown", (e) => {
-    if (e.key.toLowerCase() === "e") toggleOverdrive();
+    const k = e.key.toLowerCase();
+    if (k === "e") toggleOverdrive();
+    if (k === "v") toggleRenderMode();
   });
 
   function toggleOverdrive() {
     state.overdrive = !state.overdrive;
-    hudMode.textContent = state.overdrive ? "OVERDRIVE MODE" : "ORBIT MODE";
-    showToast(state.overdrive ? "// OVERDRIVE 已激活 · 按 E 退出" : "// 回到 ORBIT 模式");
+    document.body.classList.toggle("overdrive", state.overdrive);
+    showToast(state.overdrive ? "// 高对比模式 · 按 E 退出" : "// 恢复标准配色");
   }
 
   function handleTap(x, y) {
@@ -393,49 +436,83 @@
     const focal = 5.2;
     const ax = state.pitch + state.py * 0.14;
     const ay = state.yaw + state.px * 0.14;
-    const cMain = state.overdrive ? PALETTE.overdrive : PALETTE.core;
-    const cAlt = state.overdrive ? PALETTE.accent : PALETTE.alt;
+    const P = palette();
+    const cMain = state.overdrive ? P.overdrive : P.core;
+    const cAlt = state.overdrive ? P.accent : P.alt;
 
-    // 星点
+    // 稀疏坐标点阵（取代泛光星点）
     stars.forEach((s) => {
-      if (!reduceMotion) s.y -= s.s;
+      if (!reduceMotion) s.y -= s.s * 0.55;
       if (s.y < -2) { s.y = H + 2; s.x = Math.random() * W; }
-      ctx.fillStyle = "rgba(185,210,255," + s.a.toFixed(2) + ")";
-      ctx.beginPath();
-      ctx.arc(s.x + state.px * -8, s.y + state.py * -8, s.r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = "rgba(" + cMain[0] + "," + cMain[1] + "," + cMain[2] + "," + (s.a * 0.55).toFixed(2) + ")";
+      ctx.fillRect(s.x + state.px * -6, s.y + state.py * -6, s.r, s.r);
     });
 
-    // 轨道环（3 个不同倾角）
+    // 轨道环（3 个不同倾角 + 精密刻度）
     for (let r = 0; r < 3; r++) {
       const ringR = 1.55 + r * 0.32;
       const tilt = 0.45 + r * 0.5;
       const pts = [];
-      for (let a = 0; a <= 48; a++) {
-        const th = (a / 48) * Math.PI * 2;
+      for (let a = 0; a <= 72; a++) {
+        const th = (a / 72) * Math.PI * 2;
         let p = [Math.cos(th) * ringR, 0, Math.sin(th) * ringR];
         p = rotate(p, tilt + state.t * (r % 2 ? 0.15 : -0.1), ay * 0.55);
         pts.push(project(p, cx, cy, baseScale, focal));
       }
-      ctx.strokeStyle = "rgba(" + (r === 1 ? cAlt[0] : cMain[0]) + "," +
-        (r === 1 ? cAlt[1] : cMain[1]) + "," + (r === 1 ? cAlt[2] : cMain[2]) + ",0.16)";
+      const c = r === 1 ? cAlt : cMain;
+      ctx.strokeStyle = "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",0.18)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
       ctx.stroke();
+      // 每 6 格一个短刻度，偏向工程制图语言
+      if (r === 0) {
+        ctx.strokeStyle = "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",0.42)";
+        for (let a = 0; a < 72; a += 6) {
+          const p1 = pts[a], p2 = pts[a + 1];
+          const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+          const len = Math.hypot(dx, dy) || 1;
+          const nx = -dy / len, ny = dx / len;
+          ctx.beginPath();
+          ctx.moveTo(p1[0] - nx * 5, p1[1] - ny * 5);
+          ctx.lineTo(p1[0] + nx * 5, p1[1] + ny * 5);
+          ctx.stroke();
+        }
+      }
     }
 
     // 代码核心：外层二十面体 + 内层八面体
     const outer = ICO_V.map((v) => rotate(v, ax, ay));
     const inner = OCT_V.map((v) => rotate(v, -ax * 1.4, -ay * 0.8));
-    const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, baseScale * 1.7);
-    glow.addColorStop(0, "rgba(" + cMain[0] + "," + cMain[1] + "," + cMain[2] + ",0.16)");
-    glow.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = glow;
-    ctx.beginPath(); ctx.arc(cx, cy, baseScale * 1.7, 0, Math.PI * 2); ctx.fill();
 
-    drawWire(outer, ICO_E, cx, cy, baseScale, focal, cMain, 0.95, 1.2);
-    drawWire(inner, OCT_E, cx, cy, baseScale * 0.52, focal, cAlt, 0.85, 1.1);
+    if (state.solid) {
+      // 实体结构视图：按深度排序的平面着色三角面 + 精准棱线
+      const faces = ICO_F.map((f) => {
+        const a = outer[f[0]], b = outer[f[1]], c = outer[f[2]];
+        const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const nl = Math.hypot(n[0], n[1], n[2]) || 1;
+        return {
+          pts: f.map((i) => project(outer[i], cx, cy, baseScale, focal)),
+          z: (a[2] + b[2] + c[2]) / 3,
+          light: Math.max(0, (n[0] * -0.4 + n[1] * 0.55 + n[2] * 0.72) / nl)
+        };
+      }).sort((a, b) => a.z - b.z);
+      faces.forEach((f) => {
+        const lum = 0.10 + f.light * 0.38;
+        ctx.fillStyle = "rgba(" + cMain[0] + "," + cMain[1] + "," + cMain[2] + "," + lum.toFixed(3) + ")";
+        ctx.beginPath();
+        ctx.moveTo(f.pts[0][0], f.pts[0][1]);
+        ctx.lineTo(f.pts[1][0], f.pts[1][1]);
+        ctx.lineTo(f.pts[2][0], f.pts[2][1]);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
+
+    drawWire(outer, ICO_E, cx, cy, baseScale, focal, cMain, state.solid ? 1.2 : 1.12, 1.15);
+    drawWire(inner, OCT_E, cx, cy, baseScale * 0.52, focal, cAlt, 0.75, 1);
 
     // 作品节点（最多 8 个，沿轨道分布）
     nodeScreen = [];
@@ -451,7 +528,7 @@
       p = rotate(p, 0.32 + ax * 0.5, ay * 0.6);
       const size = 0.11 + (i % 3) * 0.018;
       const cube = CUBE_V.map((v) => rotate([v[0] * size + p[0], v[1] * size + p[1], v[2] * size + p[2]], ax, ay + i));
-      const rgb = i % 3 === 0 ? PALETTE.accent : (i % 2 === 0 ? cMain : cAlt);
+      const rgb = i % 4 === 0 ? cAlt : cMain;
       const depth = Math.max(0.25, Math.min(1, (p[2] + 3) / 6));
       drawWire(cube, CUBE_E, cx, cy, baseScale, focal, rgb, 0.35 + depth * 0.65, 1.15);
       const sp = project(p, cx, cy, baseScale, focal);
@@ -470,7 +547,7 @@
     if (hovered >= 0) {
       const n = nodeScreen.find((x) => x.index === hovered);
       const repo = projects[hovered];
-      ctx.strokeStyle = "rgba(183,255,106,0.9)";
+      ctx.strokeStyle = "rgba(" + P.accent[0] + "," + P.accent[1] + "," + P.accent[2] + ",0.9)";
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(n.x, n.y, 16, 0, Math.PI * 2); ctx.stroke();
       tip.innerHTML = "<strong>" + esc(repo.name) + "</strong><span>" + esc(repo.language || "Code") + " · 点击打开仓库 ↗</span>";
@@ -492,6 +569,11 @@
       hudCoords.textContent = "X " + (state.yaw % 6.28).toFixed(2) + " · Y " + state.pitch.toFixed(2);
     }
     if (!hint.classList.contains("fade") && state.t > 8) hint.classList.add("fade");
+  }
+
+  if (urlParams.get("mode") === "solid") {
+    state.solid = true;
+    hudMode.textContent = "SOLID";
   }
 
   loadRepos().then(() => requestAnimationFrame(render));

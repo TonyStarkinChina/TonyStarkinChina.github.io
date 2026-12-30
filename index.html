@@ -12,7 +12,7 @@
   <div id="boot" class="boot" aria-label="加载中">
     <div class="boot-inner">
       <div class="boot-logo"><span></span></div>
-      <p class="boot-title">TONYSTARKCHINA</p>
+      <p class="boot-title">TONYSTARKINCHINA</p>
       <p class="boot-sub">INITIALIZING CODE UNIVERSE</p>
       <div class="boot-bar"><i id="boot-bar-fill"></i></div>
       <button id="boot-skip" class="boot-skip" type="button">跳过 / SKIP</button>
@@ -24,14 +24,14 @@
   <div class="vignette" aria-hidden="true"></div>
 
   <!-- 科幻 HUD -->
-  <div class="hud hud-left" aria-hidden="true">
-    <span class="hud-dot"></span><span id="hud-mode">ORBIT MODE</span>
+  <button id="mode-toggle" class="hud hud-left" type="button" title="切换线框 / 实体渲染（快捷键 V）">
+    <span class="hud-dot"></span><span id="hud-mode">WIREFRAME</span>
     <span class="hud-sep">/</span><span id="hud-fps">60 FPS</span>
-  </div>
+  </button>
   <div class="hud hud-right" aria-hidden="true">
     <span id="hud-coords">X 0.00 · Y 0.00</span>
   </div>
-  <div id="hint" class="hint" aria-hidden="true">拖动旋转场景 · 点击发光节点查看代码作品</div>
+  <div id="hint" class="hint" aria-hidden="true">拖动旋转场景 · 点击作品节点查看代码作品</div>
   <div id="node-tip" class="node-tip" hidden></div>
   <div id="toast" class="toast" hidden></div>
 
@@ -46,6 +46,11 @@
       <a href="#stack">技术栈</a>
       <a href="#contact">联系</a>
     </nav>
+    <div class="theme-switch" role="group" aria-label="视觉风格切换">
+      <button class="theme-btn active" type="button" data-theme="precision">精密</button>
+      <button class="theme-btn" type="button" data-theme="aurora">微光</button>
+      <button class="theme-btn" type="button" data-theme="blueprint">蓝图</button>
+    </div>
     <a class="nav-github" href="https://github.com/TonyStarkinChina" target="_blank" rel="noopener">GitHub ↗</a>
   </header>
 
@@ -54,7 +59,7 @@
     <section class="hero">
       <p class="eyebrow"><i></i> INTERACTIVE 3D PORTFOLIO · CODE FIRST</p>
       <h1>用代码<br /><span>构建我的世界</span></h1>
-      <p class="hero-sub">这里是 <strong>TonyStarkinChina</strong> 的数字空间：右侧三维场景可以直接拖动旋转，发光节点对应我的开源项目，点击即可查看源码。</p>
+      <p class="hero-sub">这里是 <strong>TonyStarkinChina</strong> 的数字空间：右侧三维场景可以直接拖动旋转，轨道上的作品节点对应我的开源项目，点击即可查看源码。</p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="#works">探索代码作品</a>
         <a class="btn btn-ghost" href="https://github.com/TonyStarkinChina" target="_blank" rel="noopener">打开 GitHub</a>
