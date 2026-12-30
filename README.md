@@ -1,29 +1,34 @@
 # TonyStarkinChina · Interactive 3D Code Universe
 
-一个**可交互的三维动画个人主页**，用于展示代码作品。纯原生 HTML / CSS / JavaScript，零外部依赖，托管在 GitHub Pages。
+一个**可交互的三维动画个人主页**：右侧是一台「立体翻页装置」，转动三维模型（几何 / 地球 / 星云）即可翻到下一页；作品以代码项目为主。纯原生 HTML / CSS / JavaScript，零第三方依赖，托管在 GitHub Pages。
 
-## 交互特性（参考抖音 / B 站 3D 互动网页做法）
+线上地址：https://tonystarkinchina.github.io/
 
-- **开场初始化动效**：短促 Loading，可跳过，同会话回访自动略过。
-- **拖拽旋转 3D 代码核心**：正二十面体 + 八面体嵌套渐变线框，带惯性、鼠标视差；3D 只属于首屏，滚出后平滑淡出，正文排版不被图形干扰。
-- **3D 作品节点**：立方体沿轨道环绕，悬停浮出项目标签，点击直接打开对应 GitHub 仓库。
-- **代码作品自动同步**：前端调用 GitHub 公开 API 拉取 `TonyStarkinChina` 的仓库列表；版面为「1 张精选横卡 + 行列表」，支持按语言筛选；API 不可用时降级为内置项目。
-- **排版体系**：8pt 间距令牌、6 级字号阶梯、统一 1120px 内容栅格与边缘、左对齐为主，渐变仅用于氛围光/主标题/主 CTA（约 10% 强调面积）。
-- **三套苹果风浅色渐变主题（可实时切换）**：虹彩（默认，白底 + 蓝青粉柔光渐变）、珍珠（更克制的蓝紫粉）、钛金（暖香槟金 + 银灰），选择保存在浏览器本地。
-- **线框 / 实体双模式**：点击左上角 HUD 或按 `V` 切换 3D 核心的渐变线框与渐变实体视图。
-- **HUD + 彩蛋**：轻量胶囊读数；连点 3D 核心 5 次或按 `E` 切换高对比模式。
-- **URL 预览**：`?theme=iris`、`?theme=pearl`、`?theme=titanium`、`?mode=solid` 可直接打开指定风格。
-- **移动端与无障碍降级**：小屏减粒子、降低核心尺寸、支持触屏拖拽与 `prefers-reduced-motion`。
+## 交互特性（Deck 版）
+
+- **旋转翻页，取代滚轮长页**：共 5 页（首页 / 关于 / 代码作品 / 技术栈 / 联系），每页占满一屏。在画面上按住**向左拖动** → 模型跟着手指转动，内容随旋转进度向左滑出、下一页从右侧滑入；松手自动吸附到最近一页。向右拖动回到上一页。
+- **三种替代操作**：滚轮 / 触控板翻页；键盘 `←` `→` `↑` `↓` `空格` `PageUp/Down` `Home/End` 或数字 `1–5`；点击顶部导航、底部分页标签或页内按钮。URL 会同步为 `#about` / `#works` / `#stack` / `#contact`，可直接分享定位。
+- **三套可切换的三维模型**（底部舞台的「几何 / 地球 / 星云」，与主题选项同样式，选择本地记忆）：
+  - **几何**：正二十面体 + 八面体嵌套线框，轨道上环绕 GitHub 仓库节点（悬停显示项目，点击直达仓库）。
+  - **地球**：2258 个大陆点阵（Natural Earth 1:110m 等面积采样）+ 经纬网 + 大气光晕，按主题渐变着色。
+  - **星云**：三旋臂云气 + 星点，离屏预烘焙纹理，随旋转转动并缓慢自转。
+- **旋转进度环**：围绕模型的 4 段弧线对应 4 次翻页，随拖动实时填充。
+- **代码作品自动同步**：前端读取 GitHub 公开 API（`TonyStarkinChina`），单页展示「1 张精选横卡 + 最多 3 行」，支持按语言筛选；API 不可用时降级为内置占位项目。
+- **三套苹果风浅色渐变主题**：虹彩（默认）/ 珍珠 / 钛金，3D 配色随主题同步；线框 / 实体双模式（按 `V` 或点右上角 HUD）。
+- **彩蛋**：连点模型 5 次或按 `E` 切换高对比模式。
+- **URL 参数**：`?theme=pearl|titanium`、`?model=geometry|earth|nebula`、`?mode=solid`、`?page=1..5`。
+- **响应式**：桌面右侧舞台 + 左侧内容；≤880px 上方舞台 + 下方内容；矮屏手机会压缩舞台并减少作品行数，筛选标签横向滑动而非换行溢出。
 
 ## 目录结构
 
 ```text
 .
-├── index.html          # 页面结构（开场 / 3D 画布 / 关于 / 代码作品 / 技术栈 / 联系）
-├── styles.css          # 设计令牌（8pt 间距 / 6 级字号 / 栅格）+ body[data-theme] 三套浅色主题
-├── script.js           # CONFIG / THEMES 区可改用户名、技术栈、三套 3D 配色、兜底项目
-├── HANDOFF.md          # 交接记录：每一步环境操作、文件改动、决策、自查清单与待办（换 AI 接手必读）
-├── backups/            # 本地备份：original-v1、editorial-variant、tech-dark-v2、light-iris-v3
+├── index.html          # 5 个全屏页面 + 顶栏 / 底部分页 / 舞台模型切换
+├── styles.css          # 设计令牌（8pt 间距 / 字号 / 栅格）+ body[data-theme] 三套浅色主题 + 视口高度自适应
+├── script.js           # CONFIG / THEMES / MODELS / PAGES；Canvas 2D 引擎；Deck 翻页控制器
+├── earth-data.js       # 地球大陆点阵（360 网格编码，约 9KB，由 Natural Earth 公有领域数据生成）
+├── HANDOFF.md          # 交接记录：每一步环境操作、文件改动、决策与待办（换 AI 接手必读）
+├── backups/            # 历史备份：original-v1、editorial-variant、tech-dark-v2、light-iris-v3、light-iris-v4
 ├── .nojekyll           # GitHub Pages 静态托管标记
 └── assets/works/       # 预留作品图片目录
 ```
@@ -34,16 +39,16 @@
 python -m http.server 8000
 # 浏览器打开 http://localhost:8000
 ```
-也可直接用浏览器打开 `index.html`（GitHub API 请求在 `file://` 下可能受 CORS 影响，建议用本地服务器）。
 
-## 个性化修改（等用户提供样例后按此改版）
+## 个性化修改
 
-1. **个人信息**：`index.html` 的 `#about` 区块（姓名、身份、城市、状态）。
-2. **配色与视觉风格**：`styles.css` 的 `body[data-theme]`（iris / pearl / titanium）+ `script.js` 的 `THEMES`（3D 同步渐变配色）。
-3. **技术栈**：`script.js` 顶部的 `TECH_STACK` 数组。
-4. **作品展示规则**：`script.js` 的 `loadRepos()`（排序、过滤 fork、数量上限 9、3D 节点上限 8）。
-5. **联系方式**：`index.html` 的 `#contact` 区块。
-6. 每做完一次改动，请在 `HANDOFF.md` 追加记录。
+1. **个人信息**：`index.html` 各 `.page` 区块（姓名、简介、方向、联系方式）。
+2. **配色与视觉风格**：`styles.css` 的 `body[data-theme]` + `script.js` 的 `THEMES`（3D 同步配色）。
+3. **模型**：`script.js` 的 `MODELS`（标签、每页旋转弧度 `turnRad`）与 `drawGeometry` / `drawEarth` / `drawNebula`。
+4. **页数与顺序**：`script.js` 的 `PAGES`、`PITCH_KEYS`（每页模型俯仰姿态）与 `index.html` 的 `.page` 区块、底部分页按钮需保持一致。
+5. **作品展示规则**：`script.js` 的 `loadRepos()`（过滤 fork、排序、`MAX_SHOWN_REPOS = 4`，矮屏手机 3 条；3D 节点上限 8）。
+6. **地球点阵**：`earth-data.js`（生成方法见 `HANDOFF.md` 阶段 9；也可直接替换为其他大陆数据）。
+7. 每做完一次改动，请在 `HANDOFF.md` 追加记录。
 
 ## 更新上线
 
@@ -52,7 +57,8 @@ git add .
 git commit -m "update portfolio"
 git push
 ```
-推送后约 1–2 分钟，GitHub Pages 自动更新 `https://TonyStarkinChina.github.io/`。
+
+推送后约 1 分钟，GitHub Pages 自动更新 https://tonystarkinchina.github.io/
 
 ## GitHub 运营建议
 

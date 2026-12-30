@@ -285,3 +285,73 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 - 桌面与移动端逐屏截图目视确认：首屏 7:5 对齐、3D 与文字零重叠、正文区 3D 完全淡出、作品行列表与筛选正常、移动端标题单行。
 - 提交 `4d56221` 已推送；Pages 构建 `built`（commit `4d56221`），线上已核验包含 `wrap header-inner`、`hero-grid`、`about-statement`、`works-layout` 与 `data-theme="iris"`。
 
+
+---
+
+## 阶段 9：多模型（几何 / 地球 / 星云）+ 旋转翻页 Deck 重构（2026-12-30 15:00–15:20）
+
+### 用户需求
+
+1. **改动前先备份当前版本**（硬性要求）。
+2. 右侧几何体更有创意：像配色选项一样**可选多种模型**——现在的几何形状，也可以是**地球**、**星云**。
+3. 页面目前是滚轮长页，改为**转动右侧几何形状 → 出现下一页信息**，不再把全部内容放在同一页滚动。
+
+### 备份
+
+`backups/light-iris-v4/`：阶段 8 结束时的完整版本（index.html / styles.css / script.js / README.md / HANDOFF.md）。回退时复制回根目录即可（注意 `earth-data.js` 是新增文件）。
+
+### 关键实现
+
+**1. Deck 翻页架构（替代纵向滚动）**
+
+- `html, body { overflow: hidden }`，`.deck` 固定占满 `100svh - 56px`；5 个 `.page` 绝对定位重叠在同一区域，由 JS 每帧按连续进度 `turn`（0..4）驱动 `translate3d + opacity`：`d = i - turn`，`opacity = clamp(1 - |d| * 2.3)`，`tx = d * 72px`（移动端 34px），`|d| < 0.3` 才可交互。向左拖动时当前页向左滑出、下一页从右滑入（不会出现两层文字重影）。
+- **拖拽 = 转模型 = 翻页**：`pointerdown`（排除 a/button/input/.site-header）记录起点，`pointermove` 中 `turn = clampPage(dragStartTurn - dx / turnPx)`（桌面每页 340px，移动端 220px）；松手按速度加少量甩动惯性后 `target = round(turn)` 吸附；每帧 `turn += (target - turn) * 0.115` 平滑。模型 yaw = `-turn * turnRad`（每页几何 1.75 / 地球 1.15 / 星云 1.50 弧度），因此模型正面始终朝手指方向转。竖向拖动写入 `pitchUser`（±0.55）叠加到每页俯仰关键帧 `PITCH_KEYS = [-0.20, 0.10, -0.06, 0.16, -0.18]`。
+- **其他入口**：滚轮累计 ≥60 翻转一页（620ms 锁）；键盘 ←→↑↓/空格/PageUp/Down/Home/End/1–5；顶栏导航、底部分页、页内 CTA 统一 `button[data-page]`；`#about/#works/#stack/#contact` 与 `?page=1..5` 初始定位，翻页后 `history.replaceState` 同步 hash。
+- **旋转进度环**：`drawGauge()` 在模型上方画 4 段弧线（对应当前页→下一页），按 `clamp(turn - i, 0, 1)` 实时填充，配色取主题 cMain→cAlt→cThird 渐变。
+
+**2. 三套模型（Canvas 2D，无 WebGL/库）**
+
+- **几何**：沿用二十面体 + 八面体 + 线框/实体双模式；为适配 Deck 舞台把轨道环半径从 1.55+ 收到 1.40+0.25r、作品节点轨道 1.72+0.20i（避免越出右栏/移动端舞台），仓库节点悬停与点击跳转仅在几何模型生效。
+- **地球**：`earth-data.js` 由 Natural Earth 1:110m land GeoJSON（`raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_land.geojson`）经点在多边形判断 + 球面等面积网格采样（纬度 -58°..79°，步长 2.2°，剔除南极）生成 2258 个点；每点编码为 4 个 base36 字符（2 位纬度序号 + 2 位经度千分位 q/1296）。运行时解码为单位向量，正交投影仅画正面半球点阵（按 x 位置 cMain→cAlt→cThird 渐变、按 z 深度加粗加亮），叠加每 20° 经纬线（仅正面段）、大气径向光晕、轮廓线；实体模式加海洋球体径向渐变（左上来光）与高光。地轴额外倾斜 0.32rad。
+- **星云**：420 个云团粒子（3 条旋臂各 1/3 主色：青 / 紫 / 粉 + 140 个弥漫云气）+ 160 个星点，固定种子生成。**整张 512×512 纹理按 `theme+solid` 预烘焙并缓存**（云团用 multiply 叠色，再画核心亮斑、每臂 2 条旋臂丝线、星点），运行时只做 `rotate(ay*0.9 + t*0.055)` + `scale(1, squash)` 一次 `drawImage`，因此静止与拖动都能保持满帧（见验证：此前逐帧逐粒 multiply 在真实 Chrome 仅 20–32 FPS，烘焙后无头浏览器 60 FPS）。
+
+**3. UI**
+
+- 顶部主题切换改为通用 `.seg` 分段样式；**底部舞台下方新增 `.seg.model-switch`（几何 / 地球 / 星云）**，active 用主题渐变；左上 HUD 移到右上（`WIREFRAME/SOLID / FPS`），坐标读数在下方；底部分页 `01 / 05 + 首页/关于/代码作品/技术栈/联系`（移动端收成圆点，active 拉长渐变条）。
+- 首页统计改为「公开仓库 / 当前模型（随切换更新，渐变字）/ 数据状态」；删除旧 footer，版权移入联系页；`setModel()` 同步按钮 active、`aria-pressed`、`#stat-model`、`localStorage.tsc_model`，切换时模型以 520ms 缩放淡入 + 一圈扩散涟漪。
+- `?model=` 与 `localStorage.tsc_model` 决定初始模型；`?mode=solid` 仍生效。
+- 作品列表上限由 9 改为 4（1 精选卡 + 3 行；`isMobile() && H < 760` 时 3 条），否则单屏装不下。移动端筛选条改为单行横向滑动。
+
+### 本次文件改动
+
+| 文件 | 改动 |
+|---|---|
+| `earth-data.js`（新增） | 地球大陆点阵数据（`window.EARTH_GRID` + `window.EARTH_DOTS`，约 9KB，2258 点） |
+| `index.html` | 重写为 5 个 `.page` + 底部分页 + `.stage-ui` 模型切换；修复 boot 标题拼写；导航/品牌/CTA 改 `button[data-page]` |
+| `styles.css` | 固定视口 Deck 样式；`.seg` 分段组件；`.page` 转场；`.pager`；`.stage-ui`/`.model-switch`；作品/关于/技术栈/联系压缩为单屏；字号与间距加 `vh` 约束（短窗口不溢出）；≤880px 上下分屏 + ≤760px 矮屏手机专用压缩 + 筛选条横滑 |
+| `script.js` | 重写为 Deck 控制器 + 三模型引擎（`drawGeometry` / `drawEarth` / `drawNebula` / `getNebulaTexture` / `drawGauge` / `setModel` / `setUIPage` / `goTo`）；无 IntersectionObserver / scroll 淡出逻辑 |
+
+### 过程中修复的问题
+
+1. **拖动方向与翻页方向相反**：最初 `turn = dragStart + dx/turnPx`，且内容 `tx = -d*slide`，导致向左拖动反而被 clamp 在 0、内容方向也反。改为 `turn = dragStart - dx/turnPx`、`tx = d*slide`、`ay = -turn*turnRad`，经验证：左拖 01→02（#about），右拖 05→04。
+2. **星云视角被压扁成横带**：盘面近乎侧视（pitch≈-0.19），加 0.62rad 观测倾角并改为旋臂三色后呈现清晰螺旋结构。
+3. **星云性能**：逐帧离屏 multiply 叠 500 粒子在真实 Chrome 仅 20 FPS、无头 38 FPS → 改为预烘焙整张纹理，无头 60 FPS；真实 Chrome 的 30–32 FPS 经对比几何/地球同样 30–32，判定为测试机显示刷新上限（约 30Hz）而非页面问题。
+4. **短窗口首屏溢出**：1000×约530 的 Chrome 窗口下标题顶部被裁、统计压到分页 → `--fs-display/h2/statement` 引入 `min(vw, vh)`，间距与内边距用 `clamp(..., vh, ...)`；实测该窗口完整显示。
+5. **移动端作品页溢出**：390×844 下第 4 行压到分页条 → 隐藏精选卡顶部编号行、压缩卡片/行高、筛选条横滑、内容起点 0.455→0.445、矮屏手机（≤760h）减少显示条数并隐藏行描述；重渲染确认完整单屏。
+
+### 验证（真实 Chrome + 无头三端）
+
+- `node --check script.js`、`earth-data.js` 通过；inspect（1440 / 768 / 390）控制台 **0 报错**。
+- 无头截图目视：几何 / 地球 / 星云 × 线框 / 实体，首页、关于、作品、技术栈、联系，桌面与移动端均无重叠/溢出；移动端作品页修复后单屏完整。
+- 真实 Chrome（电脑端 open_app 打开，窗口约 1000×530）交互实测：
+  - 星云模型第 01 页向左拖动约 170px → **02 / 05 关于我**，URL `#about`，提示语淡出；
+  - 第 05 页向右拖动约 170px → **04 / 05 技术栈**；
+  - 滚轮向下 1 格 → 01→02 关于；点击顶栏「代码作品」→ 03 / 05，显示 LIVE 仓库 `TonyStarkinChina`；点击底部分页「联系」→ 05 / 05；
+  - 点击底部「地球」「星云」→ 模型切换成功、首页「当前模型」文字同步更新；`?model=nebula&theme=iris` 直接定位生效。
+- 说明：无头 inspect 无法访问 `api.github.com`，作品页显示 `OFFLINE · 占位项目` 与 4 条兜底项目（正好用于验证最挤的排版）；真实 Chrome 可正常拉取 3 个公开仓库。
+
+### 待办
+
+- [ ] 用户补充真实姓名 / 简介 / 城市 / 联系方式（目前仍是中性可核实文案）。
+- [ ] 用户确认最终主题与默认模型后，可删除其余主题/模型（当前默认：虹彩 + 几何）。
+- [ ] 如需上线验证：提交并推送后核对 Pages 构建与线上文件（`earth-data.js`、`model-switch`、`deck`）。
