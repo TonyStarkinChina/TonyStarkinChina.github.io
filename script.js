@@ -1,83 +1,269 @@
-/* 三维动画个人主页 · 交互与轻量 3D 线框背景（无外部依赖，GitHub Pages 可直接运行） */
+/* =========================================================================
+   TonyStarkinChina · Interactive 3D Code Universe
+   纯原生 JS，无外部依赖；可直接在 GitHub Pages 运行。
+   模块：CONFIG → BOOT → GITHUB DATA → 3D ENGINE → UI EFFECTS
+   ========================================================================= */
 (function () {
   "use strict";
 
-  // 年份
+  // ---------- CONFIG（接手 AI 改这里即可） ----------
+  const GITHUB_USER = "TonyStarkinChina";
+  const TECH_STACK = [
+    "JavaScript", "TypeScript", "Python", "Node.js", "HTML / CSS",
+    "Three.js", "React", "Git", "SQL", "Docker", "C / C++", "Linux"
+  ];
+  const PALETTE = {
+    core: [79, 227, 255],     // cyan
+    alt: [156, 124, 255],     // violet
+    accent: [183, 255, 106],  // lime
+    overdrive: [255, 106, 170]
+  };
+  const FALLBACK_REPOS = [
+    { name: "StarkIndustry", description: "代表代码项目占位：请替换为你想展示的项目简介", language: "JavaScript", stargazers_count: 0, html_url: "https://github.com/TonyStarkinChina", fork: false },
+    { name: "project-alpha", description: "代码作品占位 02：一句话说明项目做了什么、解决什么问题", language: "Python", stargazers_count: 0, html_url: "https://github.com/TonyStarkinChina", fork: false },
+    { name: "project-beta", description: "代码作品占位 03：一句话说明项目做了什么、解决什么问题", language: "TypeScript", stargazers_count: 0, html_url: "https://github.com/TonyStarkinChina", fork: false },
+    { name: "project-gamma", description: "代码作品占位 04：一句话说明项目做了什么、解决什么问题", language: "C++", stargazers_count: 0, html_url: "https://github.com/TonyStarkinChina", fork: false }
+  ];
+  const LANG_COLORS = {
+    JavaScript: "#f1e05a", TypeScript: "#3178c6", Python: "#3572A5",
+    "C++": "#f34b7d", C: "#555555", Java: "#b07219", Go: "#00ADD8",
+    Rust: "#dea584", HTML: "#e34c26", CSS: "#563d7c", Shell: "#89e051",
+    Vue: "#41b883", PHP: "#4F5D95", Jupyter: "#DA5B0B", Other: "#8e9bb6"
+  };
+
+  // ---------- BOOT ----------
+  const boot = document.getElementById("boot");
+  const bootFill = document.getElementById("boot-bar-fill");
+  const bootSkip = document.getElementById("boot-skip");
+  let bootFinished = false;
+  function finishBoot() {
+    if (bootFinished) return;
+    bootFinished = true;
+    boot.classList.add("done");
+    setTimeout(() => { boot.style.display = "none"; }, 650);
+  }
+  if (sessionStorage.getItem("tsc_boot_seen") === "1") {
+    finishBoot();
+  } else {
+    let p = 0;
+    const timer = setInterval(() => {
+      p = Math.min(100, p + 8 + Math.random() * 12);
+      bootFill.style.width = p + "%";
+      if (p >= 100) {
+        clearInterval(timer);
+        sessionStorage.setItem("tsc_boot_seen", "1");
+        setTimeout(finishBoot, 180);
+      }
+    }, 90);
+    bootSkip.addEventListener("click", () => {
+      sessionStorage.setItem("tsc_boot_seen", "1");
+      finishBoot();
+    });
+    setTimeout(finishBoot, 2200); // 兜底：绝不长时间挡住内容
+  }
+
+  // ---------- 基础 UI ----------
   const yearEl = document.getElementById("year");
   if (yearEl) yearEl.textContent = String(new Date().getFullYear());
 
-  // 作品分类筛选
-  const filters = document.querySelectorAll(".filter");
-  const cards = document.querySelectorAll(".work-card");
-  filters.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const key = btn.dataset.filter;
-      filters.forEach((b) => b.classList.toggle("active", b === btn));
-      cards.forEach((card) => {
-        card.classList.toggle("hidden", key !== "all" && card.dataset.category !== key);
-      });
-    });
+  const stackCloud = document.getElementById("stack-cloud");
+  TECH_STACK.forEach((t) => {
+    const el = document.createElement("span");
+    el.className = "stack-item";
+    el.textContent = t;
+    stackCloud.appendChild(el);
   });
 
-  // 占位链接提示
-  document.querySelectorAll("[data-placeholder]").forEach((el) => {
-    el.addEventListener("click", (e) => {
-      e.preventDefault();
-      alert(el.dataset.placeholder);
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (e.isIntersecting) { e.target.classList.add("in"); observer.unobserve(e.target); }
     });
+  }, { threshold: 0.12 });
+  document.querySelectorAll(".bento-card, .work-card, .contact-box, .stack-item").forEach((el) => {
+    el.classList.add("reveal");
+    observer.observe(el);
   });
 
-  // 轻量 3D 线框：正二十面体顶点 + 星点，纯数学透视投影
-  const canvas = document.getElementById("scene");
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  const phi = (1 + Math.sqrt(5)) / 2;
-  const rawVerts = [
-    [-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0],
-    [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi],
-    [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]
-  ];
-  const norm = Math.hypot(1, phi);
-  const verts = rawVerts.map(([x, y, z]) => [x / norm, y / norm, z / norm]);
-  const edges = [];
-  for (let i = 0; i < verts.length; i++) {
-    for (let j = i + 1; j < verts.length; j++) {
-      const d = Math.hypot(
-        verts[i][0] - verts[j][0],
-        verts[i][1] - verts[j][1],
-        verts[i][2] - verts[j][2]
-      );
-      if (d < 1.15) edges.push([i, j]);
-    }
+  let toastTimer = null;
+  function showToast(text) {
+    const t = document.getElementById("toast");
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
   }
 
-  const stars = Array.from({ length: 90 }, () => ({
-    x: Math.random(),
-    y: Math.random(),
-    r: Math.random() * 1.4 + 0.3,
-    a: Math.random() * 0.5 + 0.15
-  }));
+  // ---------- GITHUB 数据加载 ----------
+  let projects = [];
+  const worksGrid = document.getElementById("works-grid");
+  const filtersEl = document.getElementById("filters");
+  const sourceBadge = document.getElementById("repo-source");
 
-  let w = 0, h = 0, dpr = 1;
-  let mx = 0, my = 0;
+  function esc(str) {
+    return String(str || "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  function renderFilters(repos) {
+    const langs = Array.from(new Set(repos.map((r) => r.language || "Other"))).slice(0, 9);
+    filtersEl.querySelectorAll(".filter").forEach((b) => b.remove());
+    const all = document.createElement("button");
+    all.className = "filter active";
+    all.dataset.lang = "all";
+    all.type = "button";
+    all.textContent = "全部";
+    filtersEl.appendChild(all);
+    langs.forEach((lang) => {
+      const b = document.createElement("button");
+      b.className = "filter";
+      b.dataset.lang = lang;
+      b.type = "button";
+      b.textContent = lang;
+      filtersEl.appendChild(b);
+    });
+    filtersEl.querySelectorAll(".filter").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        filtersEl.querySelectorAll(".filter").forEach((x) => x.classList.toggle("active", x === btn));
+        const key = btn.dataset.lang;
+        worksGrid.querySelectorAll(".work-card").forEach((card) => {
+          card.classList.toggle("hidden", key !== "all" && card.dataset.lang !== key);
+        });
+      });
+    });
+  }
+
+  function renderCards(repos) {
+    worksGrid.innerHTML = "";
+    repos.forEach((r, i) => {
+      const lang = r.language || "Other";
+      const color = LANG_COLORS[lang] || LANG_COLORS.Other;
+      const card = document.createElement("article");
+      card.className = "work-card";
+      card.dataset.lang = lang;
+      card.innerHTML =
+        '<div class="work-top">' +
+          '<span class="work-icon">NODE ' + String(i + 1).padStart(2, "0") + '</span>' +
+          '<span class="work-stars">★ ' + (r.stargazers_count || 0) + '</span>' +
+        '</div>' +
+        '<h3>' + esc(r.name) + '</h3>' +
+        '<p class="work-desc">' + esc(r.description || "暂无项目描述 · 可在 GitHub 仓库中补充 README") + '</p>' +
+        '<div class="work-foot">' +
+          '<span><i class="lang-dot" style="background:' + color + '"></i>' + esc(lang) + '</span>' +
+          '<a class="work-link" href="' + esc(r.html_url) + '" target="_blank" rel="noopener">查看源码 ↗</a>' +
+        '</div>';
+      worksGrid.appendChild(card);
+      observer.observe(card);
+    });
+  }
+
+  async function loadRepos() {
+    let repos = null;
+    try {
+      const res = await fetch("https://api.github.com/users/" + GITHUB_USER + "/repos?sort=updated&per_page=12&type=owner", {
+        headers: { Accept: "application/vnd.github+json" }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        repos = data.filter((r) => !r.fork && !r.archived).slice(0, 9);
+        if (!repos.length) repos = data.slice(0, 9);
+        sourceBadge.textContent = "LIVE · GITHUB API";
+        document.getElementById("stat-status").textContent = "LIVE";
+      }
+    } catch (err) {
+      console.warn("GitHub API 不可用，使用内置占位项目：", err);
+    }
+    if (!repos || !repos.length) {
+      repos = FALLBACK_REPOS;
+      sourceBadge.textContent = "OFFLINE · 占位项目";
+      sourceBadge.classList.add("fallback");
+      document.getElementById("stat-status").textContent = "LOCAL";
+    }
+    projects = repos;
+    document.getElementById("stat-repos").textContent = String(repos.length);
+    document.getElementById("stat-nodes").textContent = String(Math.min(repos.length, 8));
+    renderFilters(repos);
+    renderCards(repos);
+    return repos;
+  }
+
+  // ---------- 3D ENGINE（Canvas 2D 真三维投影，无 WebGL/库依赖） ----------
+  const canvas = document.getElementById("scene");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const tip = document.getElementById("node-tip");
+  const hudMode = document.getElementById("hud-mode");
+  const hudFps = document.getElementById("hud-fps");
+  const hudCoords = document.getElementById("hud-coords");
+  const hint = document.getElementById("hint");
+
+  let W = 0, H = 0, DPR = 1;
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    w = window.innerWidth;
-    h = window.innerHeight;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   }
   resize();
   window.addEventListener("resize", resize);
-  window.addEventListener("pointermove", (e) => {
-    mx = (e.clientX / w - 0.5) * 0.45;
-    my = (e.clientY / h - 0.5) * 0.45;
-  }, { passive: true });
 
-  function rot(p, ax, ay) {
+  // 正二十面体几何（代码核心）
+  const PHI = (1 + Math.sqrt(5)) / 2;
+  const RAW = [
+    [-1, PHI, 0], [1, PHI, 0], [-1, -PHI, 0], [1, -PHI, 0],
+    [0, -1, PHI], [0, 1, PHI], [0, -1, -PHI], [0, 1, -PHI],
+    [PHI, 0, -1], [PHI, 0, 1], [-PHI, 0, -1], [-PHI, 0, 1]
+  ];
+  const NORM = Math.hypot(1, PHI);
+  const ICO_V = RAW.map(([x, y, z]) => [x / NORM, y / NORM, z / NORM]);
+  const ICO_E = [];
+  for (let i = 0; i < ICO_V.length; i++) {
+    for (let j = i + 1; j < ICO_V.length; j++) {
+      const d = Math.hypot(ICO_V[i][0] - ICO_V[j][0], ICO_V[i][1] - ICO_V[j][1], ICO_V[i][2] - ICO_V[j][2]);
+      if (d < 1.15) ICO_E.push([i, j]);
+    }
+  }
+  const OCT_V = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+  const OCT_E = [[0,2],[2,1],[1,3],[3,0],[0,4],[4,2],[2,5],[5,0],[1,4],[4,3],[3,5],[5,1]];
+  const CUBE_V = [
+    [-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],
+    [-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]
+  ];
+  const CUBE_E = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+
+  const isMobile = () => W < 760;
+  const starCount = () => (isMobile() ? 55 : 120);
+  let stars = [];
+  function buildStars() {
+    stars = Array.from({ length: starCount() }, () => ({
+      x: Math.random() * W, y: Math.random() * H,
+      r: Math.random() * 1.4 + 0.35, a: Math.random() * 0.5 + 0.12,
+      s: Math.random() * 0.35 + 0.1
+    }));
+  }
+  buildStars();
+  window.addEventListener("resize", buildStars);
+
+  const state = {
+    yaw: 0.35, pitch: -0.22,
+    yawVel: 0, pitchVel: 0,
+    px: 0, py: 0,        // 指针归一化视差
+    scroll: 0,           // 0..1 页面滚动进度
+    t: 0,
+    dragging: false,
+    moved: 0,
+    downX: 0, downY: 0,
+    lastX: 0, lastY: 0,
+    hovered: -1,
+    overdrive: false,
+    coreClicks: 0,
+    lastCoreClick: 0,
+    visible: true
+  };
+
+  function rotate(p, ax, ay) {
     let [x, y, z] = p;
     let c = Math.cos(ax), s = Math.sin(ax);
     [y, z] = [y * c - z * s, y * s + z * c];
@@ -86,48 +272,227 @@
     return [x, y, z];
   }
 
-  let t = 0;
-  function frame() {
-    ctx.clearRect(0, 0, w, h);
-    for (const st of stars) {
-      ctx.fillStyle = `rgba(190, 205, 255, ${st.a})`;
-      ctx.beginPath();
-      ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  function project(p, cx, cy, scale, focal) {
+    const z = p[2];
+    const k = focal / (focal - z);
+    return [cx + p[0] * scale * k, cy + p[1] * scale * k, z];
+  }
 
-    const scale = Math.min(w, h) * 0.28;
-    const cx = w * 0.76 + mx * 30;
-    const cy = h * 0.34 + my * 30;
-    const ax = t * 0.35 + my * 0.6;
-    const ay = t * 0.48 + mx * 0.6;
-    const projected = verts.map((v) => {
-      const [x, y, z] = rot(v, ax, ay);
-      const depth = 3.2 / (3.2 - z);
-      return [cx + x * scale * depth, cy + y * scale * depth, z];
-    });
-
+  function drawWire(verts, edges, cx, cy, scale, focal, rgb, alphaMul, lineW) {
+    const pts = verts.map((v) => project(v, cx, cy, scale, focal));
     edges.forEach(([i, j]) => {
-      const a = projected[i], b = projected[j];
-      const alpha = 0.12 + ((a[2] + b[2]) + 2) * 0.11;
-      ctx.strokeStyle = `rgba(124, 140, 255, ${Math.max(0.08, Math.min(0.55, alpha))})`;
-      ctx.lineWidth = 1.1;
+      const a = pts[i], b = pts[j];
+      const depth = ((a[2] + b[2]) / 2 + 2) / 4; // 0..1
+      const alpha = Math.max(0.06, Math.min(0.9, (0.12 + depth * 0.65) * alphaMul));
+      ctx.strokeStyle = "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + "," + alpha.toFixed(3) + ")";
+      ctx.lineWidth = lineW * (0.7 + depth * 0.7);
       ctx.beginPath();
       ctx.moveTo(a[0], a[1]);
       ctx.lineTo(b[0], b[1]);
       ctx.stroke();
     });
-    projected.forEach(([x, y, z]) => {
-      ctx.fillStyle = `rgba(198, 120, 255, ${0.3 + (z + 1) * 0.25})`;
+    return pts;
+  }
+
+  // 指针交互（全局监听，避免内容层挡住拖拽）
+  window.addEventListener("pointermove", (e) => {
+    state.px = (e.clientX / W - 0.5) * 2;
+    state.py = (e.clientY / H - 0.5) * 2;
+    if (state.dragging) {
+      const dx = e.clientX - state.lastX;
+      const dy = e.clientY - state.lastY;
+      state.moved += Math.abs(dx) + Math.abs(dy);
+      state.yaw += dx * 0.007;
+      state.pitch = Math.max(-1.2, Math.min(1.2, state.pitch + dy * 0.006));
+      state.yawVel = dx * 0.002;
+      state.pitchVel = dy * 0.0015;
+      state.lastX = e.clientX;
+      state.lastY = e.clientY;
+      if (state.moved > 30) hint.classList.add("fade");
+    }
+  }, { passive: true });
+
+  window.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("a, button, input, textarea, .work-card, .bento-card")) return;
+    state.dragging = true;
+    state.moved = 0;
+    state.downX = state.lastX = e.clientX;
+    state.downY = state.lastY = e.clientY;
+    canvas.classList.add("dragging");
+  });
+
+  window.addEventListener("pointerup", (e) => {
+    if (!state.dragging) return;
+    state.dragging = false;
+    canvas.classList.remove("dragging");
+    if (state.moved < 8) handleTap(e.clientX, e.clientY);
+  });
+
+  window.addEventListener("scroll", () => {
+    const max = Math.max(1, document.documentElement.scrollHeight - H);
+    state.scroll = Math.min(1, window.scrollY / max);
+  }, { passive: true });
+
+  document.addEventListener("visibilitychange", () => { state.visible = !document.hidden; });
+  window.addEventListener("keydown", (e) => {
+    if (e.key.toLowerCase() === "e") toggleOverdrive();
+  });
+
+  function toggleOverdrive() {
+    state.overdrive = !state.overdrive;
+    hudMode.textContent = state.overdrive ? "OVERDRIVE MODE" : "ORBIT MODE";
+    showToast(state.overdrive ? "// OVERDRIVE 已激活 · 按 E 退出" : "// 回到 ORBIT 模式");
+  }
+
+  function handleTap(x, y) {
+    if (state.hovered >= 0 && projects[state.hovered]) {
+      window.open(projects[state.hovered].html_url, "_blank", "noopener");
+      return;
+    }
+    // 点击核心区域 5 次触发彩蛋
+    const center = getCenter();
+    if (Math.hypot(x - center.x, y - center.y) < 110) {
+      const now = Date.now();
+      if (now - state.lastCoreClick < 1600) state.coreClicks++;
+      else state.coreClicks = 1;
+      state.lastCoreClick = now;
+      if (state.coreClicks >= 5) { state.coreClicks = 0; toggleOverdrive(); }
+    }
+  }
+
+  function getCenter() {
+    return isMobile()
+      ? { x: W * 0.5, y: H * 0.26 }
+      : { x: W * 0.73, y: H * 0.36 };
+  }
+
+  // 渲染循环
+  let fpsFrames = 0, fpsLast = performance.now(), hudTick = 0;
+  let nodeScreen = [];
+
+  function render(now) {
+    requestAnimationFrame(render);
+    if (!state.visible) return;
+
+    ctx.clearRect(0, 0, W, H);
+    if (!reduceMotion) state.t += 0.008;
+
+    // 惯性
+    if (!state.dragging) {
+      state.yaw += (0.0032 + state.yawVel);
+      state.yawVel *= 0.92;
+      state.pitchVel *= 0.92;
+      state.pitch += state.pitchVel;
+      state.pitch = Math.max(-1.2, Math.min(1.2, state.pitch));
+    }
+
+    const center = getCenter();
+    const cx = center.x - state.px * 26;
+    const cy = center.y - state.py * 18 + state.scroll * 40;
+    const baseScale = (isMobile() ? Math.min(W, H) * 0.17 : Math.min(W, H) * 0.20) * (1 - state.scroll * 0.12);
+    const focal = 5.2;
+    const ax = state.pitch + state.py * 0.14;
+    const ay = state.yaw + state.px * 0.14;
+    const cMain = state.overdrive ? PALETTE.overdrive : PALETTE.core;
+    const cAlt = state.overdrive ? PALETTE.accent : PALETTE.alt;
+
+    // 星点
+    stars.forEach((s) => {
+      if (!reduceMotion) s.y -= s.s;
+      if (s.y < -2) { s.y = H + 2; s.x = Math.random() * W; }
+      ctx.fillStyle = "rgba(185,210,255," + s.a.toFixed(2) + ")";
       ctx.beginPath();
-      ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+      ctx.arc(s.x + state.px * -8, s.y + state.py * -8, s.r, 0, Math.PI * 2);
       ctx.fill();
     });
 
-    if (!reduceMotion) {
-      t += 0.008;
-      requestAnimationFrame(frame);
+    // 轨道环（3 个不同倾角）
+    for (let r = 0; r < 3; r++) {
+      const ringR = 1.55 + r * 0.32;
+      const tilt = 0.45 + r * 0.5;
+      const pts = [];
+      for (let a = 0; a <= 48; a++) {
+        const th = (a / 48) * Math.PI * 2;
+        let p = [Math.cos(th) * ringR, 0, Math.sin(th) * ringR];
+        p = rotate(p, tilt + state.t * (r % 2 ? 0.15 : -0.1), ay * 0.55);
+        pts.push(project(p, cx, cy, baseScale, focal));
+      }
+      ctx.strokeStyle = "rgba(" + (r === 1 ? cAlt[0] : cMain[0]) + "," +
+        (r === 1 ? cAlt[1] : cMain[1]) + "," + (r === 1 ? cAlt[2] : cMain[2]) + ",0.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+      ctx.stroke();
     }
+
+    // 代码核心：外层二十面体 + 内层八面体
+    const outer = ICO_V.map((v) => rotate(v, ax, ay));
+    const inner = OCT_V.map((v) => rotate(v, -ax * 1.4, -ay * 0.8));
+    const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, baseScale * 1.7);
+    glow.addColorStop(0, "rgba(" + cMain[0] + "," + cMain[1] + "," + cMain[2] + ",0.16)");
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(cx, cy, baseScale * 1.7, 0, Math.PI * 2); ctx.fill();
+
+    drawWire(outer, ICO_E, cx, cy, baseScale, focal, cMain, 0.95, 1.2);
+    drawWire(inner, OCT_E, cx, cy, baseScale * 0.52, focal, cAlt, 0.85, 1.1);
+
+    // 作品节点（最多 8 个，沿轨道分布）
+    nodeScreen = [];
+    const count = Math.min(projects.length, 8);
+    let hovered = -1;
+    const mx = state.px * (W / 2) + W / 2;
+    const my = state.py * (H / 2) + H / 2;
+
+    for (let i = 0; i < count; i++) {
+      const th = (i / count) * Math.PI * 2 + state.t * 0.55;
+      const orbitR = 2.05 + (i % 2) * 0.28;
+      let p = [Math.cos(th) * orbitR, Math.sin(th * 2) * 0.35, Math.sin(th) * orbitR];
+      p = rotate(p, 0.32 + ax * 0.5, ay * 0.6);
+      const size = 0.11 + (i % 3) * 0.018;
+      const cube = CUBE_V.map((v) => rotate([v[0] * size + p[0], v[1] * size + p[1], v[2] * size + p[2]], ax, ay + i));
+      const rgb = i % 3 === 0 ? PALETTE.accent : (i % 2 === 0 ? cMain : cAlt);
+      const depth = Math.max(0.25, Math.min(1, (p[2] + 3) / 6));
+      drawWire(cube, CUBE_E, cx, cy, baseScale, focal, rgb, 0.35 + depth * 0.65, 1.15);
+      const sp = project(p, cx, cy, baseScale, focal);
+      nodeScreen.push({ x: sp[0], y: sp[1], r: 18, index: i, depth: depth });
+
+      // 节点中心亮点
+      ctx.fillStyle = "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + "," + (0.5 + depth * 0.5).toFixed(2) + ")";
+      ctx.beginPath(); ctx.arc(sp[0], sp[1], 2.2 + depth * 2, 0, Math.PI * 2); ctx.fill();
+    }
+    nodeScreen.sort((a, b) => b.depth - a.depth);
+    for (const n of nodeScreen) {
+      if (Math.hypot(mx - n.x, my - n.y) < n.r) { hovered = n.index; break; }
+    }
+    state.hovered = hovered;
+
+    if (hovered >= 0) {
+      const n = nodeScreen.find((x) => x.index === hovered);
+      const repo = projects[hovered];
+      ctx.strokeStyle = "rgba(183,255,106,0.9)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(n.x, n.y, 16, 0, Math.PI * 2); ctx.stroke();
+      tip.innerHTML = "<strong>" + esc(repo.name) + "</strong><span>" + esc(repo.language || "Code") + " · 点击打开仓库 ↗</span>";
+      tip.hidden = false;
+      tip.style.left = Math.min(W - 260, Math.max(12, n.x + 18)) + "px";
+      tip.style.top = Math.min(H - 70, Math.max(12, n.y - 20)) + "px";
+    } else {
+      tip.hidden = true;
+    }
+
+    // HUD
+    fpsFrames++;
+    if (now - fpsLast >= 1000) {
+      hudFps.textContent = Math.round(fpsFrames * 1000 / (now - fpsLast)) + " FPS";
+      fpsFrames = 0; fpsLast = now;
+    }
+    hudTick++;
+    if (hudTick % 6 === 0) {
+      hudCoords.textContent = "X " + (state.yaw % 6.28).toFixed(2) + " · Y " + state.pitch.toFixed(2);
+    }
+    if (!hint.classList.contains("fade") && state.t > 8) hint.classList.add("fade");
   }
-  frame();
+
+  loadRepos().then(() => requestAnimationFrame(render));
 })();

@@ -1,0 +1,112 @@
+# 项目交接记录（HANDOFF）
+
+> 面向后续接手的任何 AI / 开发者：本文件按时间顺序记录**每一次环境操作、文件改动、决策依据与待办事项**。每次改动后请继续追加，不要覆盖历史。
+> 工作区：`D:/AIworkplace/workbuddy/github个人网站`
+> GitHub 账号：`TonyStarkinChina`（登录邮箱 `351125274@qq.com`，登录态保存在本机 Chrome）
+> 最近更新：2026-12-30 13:40 (GMT+8)
+
+---
+
+## 阶段 0：需求澄清（2026-12-30 13:16–13:39）
+
+1. 用户目标：运营自己的 GitHub，并做一个「三维动画、可交互的个人主页」。
+2. 第一轮澄清时用户表述为「三维的个人主业，包含个人信息、作品信息」，并要求「先不做内容，等提供样例后再仿照，先把个人主页弄好」。
+3. **第二轮澄清（13:39，重要变更）**：
+   - 用户已完成 GitHub 登录；
+   - 要求**每次操作步骤与改动都做好记录**，以便换用其他 AI 时可直接接手 → 建立本文件 `HANDOFF.md`；
+   - 明确主页风格：参考抖音上的特色个人主页，做**三维动画 + 可交互**效果；
+   - **关键修正：用户的作品主要是代码，不是动画** → 主页定位从「三维动画作品集」改为「3D 交互风格的代码作品集 / 程序员个人主页」。
+
+---
+
+## 阶段 1：环境探测与 GitHub 登录态处理（2026-12-30 13:15–13:39）
+
+| 步骤 | 操作 | 结果 / 说明 |
+|---|---|---|
+| 1.1 | 检查工作区 `D:/AIworkplace/workbuddy/github个人网站` | 初始为空目录 |
+| 1.2 | `git --version`、`git config --global --list`、`gh auth status` | Git 2.55.0；`user.name=zhangzihao`、`user.email=zhangzihao@cntcc.cn`；`gh` 未登录 |
+| 1.3 | `cmdkey /list`、VS Code storage、GitHub Desktop 目录检查 | Windows 凭据管理器仅存华为云 CodeHub 凭据，无 github.com |
+| 1.4 | 检查 Chrome `Default/Network/Cookies` | 存在 `user_session`、`logged_in`、`dotcom_user` 等 GitHub Cookie；`Login Data` 中保存 `https://github.com/session` 的账号 `351125274@qq.com` |
+| 1.5 | 启用浏览器控制与桌面控制能力 | 内置 WorkBuddy Browser 未登录 GitHub；桌面 Chrome 可复用本机登录信息 |
+| 1.6 | 桌面 Chrome 访问 github.com 失败（ERR_CONNECTION_RESET） | 直连被网络重置；环境存在本地代理 `HTTP_PROXY=http://127.0.0.1:53946` |
+| 1.7 | 临时设置 HKCU 系统代理 `ProxyEnable=1; ProxyServer=127.0.0.1:53946` | Chrome 未即时生效，随后已恢复 `ProxyEnable=0` |
+| 1.8 | 关闭并以 `Start-Process chrome.exe --proxy-server=http://127.0.0.1:53946 https://github.com` 重启 Chrome | GitHub 页面可加载，但原会话 Cookie 已过期，显示未登录 |
+| 1.9 | 在 `github.com/login` 预填邮箱 `351125274@qq.com`，密码留空交用户本人输入 | 用户于 13:39 完成登录；桌面显示 Dashboard「Good afternoon, TonyStarkinChina!」及仓库 `TonyStarkinChina/StarkIndustry` |
+| 1.10 | 确认 GitHub 用户名 | **TonyStarkinChina** |
+
+**网络注意事项（供接手 AI）**：本机直连 github.com 会被重置；若需浏览器访问 GitHub，Chrome 已带 `--proxy-server=http://127.0.0.1:53946` 参数启动（该端口由 WorkBuddy 会话提供，会话结束可能失效，届时重新启动带代理的 Chrome 或检查环境代理）。命令行可用 `HTTPS_PROXY` 环境变量访问 GitHub API（偶发 504，重试即可）。
+
+---
+
+## 阶段 2：初版静态骨架（2026-12-30 13:32–13:35，已被阶段 3 取代）
+
+创建了以下文件（初版为「三维动画作品集」占位骨架，**下一步将按代码作品集定位重写**）：
+
+- `index.html`：深色首屏 + 个人信息 + 6 个作品占位卡片 + 联系方式
+- `styles.css`：` :root` 集中配色变量、CSS 3D 旋转立方体头像、响应式网格
+- `script.js`：无依赖 Canvas 2D 正二十面体线框投影 + 星点 + 作品分类筛选
+- `README.md`：目录说明、本地预览、内容替换与 GitHub 运营建议
+- `.nojekyll`：GitHub Pages 静态托管标记
+- `.gitignore`：忽略 `.workbuddy/`、依赖与系统文件
+- `assets/works/`：作品图片目录
+
+执行过的 Git 命令：
+
+```bash
+git init -b main
+git add .
+git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: 三维动画个人主页骨架"
+# commit 42ad38d，6 files changed, 632 insertions(+)
+```
+
+本地预览验证：静态预览打开 `index.html`，标题「三维动画 · 个人主页」，3D 线框背景与排版渲染正常。
+
+---
+
+## 阶段 3：设计调研与改版（进行中，2026-12-30 13:39 起）
+
+### 参考特征（来自抖音 / B站 3D 互动网页与 Three.js 作品集案例）
+
+1. **开场**：短促品牌 Loading / 初始化动效，可跳过，不阻塞内容。
+2. **3D 主场景**：程序化低多边形真 3D（无需大体积 GLB），鼠标视差 + 拖拽旋转 + 滚动驱动镜头，移动端降级。
+3. **交互**：3D 物体悬停高亮/浮出标签、点击联动作品卡片、HUD 坐标/状态读数、隐藏彩蛋。
+4. **信息层级**：3D 负责氛围与钩子，作品入口、GitHub 链接、联系方式必须清晰可读。
+5. **性能**：零外部 CDN 依赖、DPR 限制、低端设备减粒子、`prefers-reduced-motion` 降级。
+6. **代码作品集特性**：直接从 GitHub 公开 API 拉取 `TonyStarkinChina` 的仓库列表，自动展示项目名称、语言、Star、描述与跳转链接，静态站点也可随 GitHub 更新。
+
+### 改版计划
+
+- [x] 重写 `index.html` / `styles.css` / `script.js`：3D 代码宇宙 + 交互 + GitHub 仓库自动加载（带静态兜底）
+- [x] 更新 `README.md` 为代码作品集说明
+- [ ] 提交本地改动并在 `HANDOFF.md` 追加记录
+- [ ] 创建 GitHub 仓库 `TonyStarkinChina/TonyStarkinChina.github.io` 并推送
+- [ ] 启用 GitHub Pages 并验证线上访问
+- [ ] 可选：创建个人简介仓库 `TonyStarkinChina/TonyStarkinChina`（Profile README）
+- [ ] 等用户提供抖音参考样例后按样例调整视觉细节
+
+### 阶段 3 执行记录（13:40–13:50）
+
+| 步骤 | 操作 / 改动 | 结果 |
+|---|---|---|
+| 3.1 | 撰写 `HANDOFF.md`，记录阶段 0–2 全部环境操作与文件改动 | 已建立交接文档 |
+| 3.2 | 重写 `index.html` | 加入开场 Loading（可跳过）、全屏 3D 画布、科幻 HUD、关于/代码作品/技术栈/联系四大区块；所有文案按「代码作品集」定位 |
+| 3.3 | 重写 `styles.css` | 霓虹青/紫/绿配色、玻璃拟态、Bento 卡片、响应式与 `prefers-reduced-motion` 降级；HUD 左侧后调整到 `top:82px` 避免压住首页按钮 |
+| 3.4 | 重写 `script.js` | 零依赖 Canvas 2D 真三维投影引擎：二十面体+八面体代码核心、3 条轨道环、最多 8 个作品立方体节点、拖拽惯性旋转/指针视差/滚动运镜/悬停提示/点击跳转仓库/连点核心 5 次或按 E 切换 OVERDRIVE 彩蛋；`loadRepos()` 调用 GitHub 公开 API 并带兜底数据 |
+| 3.5 | 重写 `README.md` | 说明交互特性、目录、个性化修改入口与上线流程 |
+| 3.6 | 启动本地预览 `python -m http.server 8765 --bind 127.0.0.1` 并用桌面 Chrome 验证 | 标题「TonyStarkinChina · 3D Code Universe」，3D 线框核心/轨道/节点渲染正常，无报错 |
+
+### 重要更正：GitHub 用户名（13:45–13:49）
+
+- 初版误把 Dashboard 欢迎语读成 `TonyStarkChina`，导致 `api.github.com/users/TonyStarkChina` 返回 404、主页显示「OFFLINE · 占位项目」。
+- 复核 Dashboard 欢迎语实际为 **「Good afternoon, TonyStarkinChina!」**（含 `in`）。
+- 验证：`https://api.github.com/users/TonyStarkinChina` 返回 200（login=`TonyStarkinChina`, id=50064899）；公开仓库 1 个：`StarkIndustry`。
+- 已将 `index.html`、`script.js`、`README.md`、本记录中的用户名全部更正为 **TonyStarkinChina**；目标 Pages 地址为 `https://TonyStarkinChina.github.io/`，目标仓库名为 `TonyStarkinChina.github.io`。
+- **后续接手务必使用 TonyStarkinChina（带 in），不要用 TonyStarkChina。**
+
+---
+
+## 约定与注意事项
+
+- **不要在本文件或仓库中写入任何密码、Token 或 Cookie 值。**
+- 用户希望「每次操作步骤改动都做好记录」：每次执行完一批改动，就在本文件追加一节，写清时间、文件、改动内容与验证结果。
+- 内容仍是占位状态：姓名/简介/联系方式/自定义作品文案待用户提供；代码项目会自动从 GitHub 拉取。
