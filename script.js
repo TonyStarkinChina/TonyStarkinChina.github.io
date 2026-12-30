@@ -2,11 +2,11 @@
    TonyStarkinChina · Interactive 3D Code Universe — Deck Edition v2
    纯原生 JS，无第三方依赖；可直接在 GitHub Pages 运行。
    交互核心：拖动 / 滚轮 / 方向键旋转右侧 3D 模型（几何 / 地球 / 星云 /
-             螺旋 / 星环），转动角度与页面进度绑定，转到下一页。
+             螺旋 / 星环 / 太阳系），转动角度与页面进度绑定，转到下一页。
    每个页面 = 模型上的一个站点（01–05），当前站点用一条渐变曲线连到左侧文字。
    入场：先只有模型 → 旋转 → 模型落位到右侧 → 文字与界面出现（任意输入可跳过）。
    模块：CONFIG → 工具 → STATE/BOOT → THEME/MODEL → GITHUB DATA →
-         3D ENGINE（几何/地球/星云/螺旋/星环）→ 站点与连线 → DECK CONTROLLER
+         3D ENGINE（几何/地球/星云/螺旋/星环/太阳系）→ 站点与连线 → DECK CONTROLLER
    ========================================================================= */
 (function () {
   "use strict";
@@ -33,13 +33,14 @@
       accent: [196, 160, 116], overdrive: [38, 35, 32]
     }
   };
-  // 五套可切换的三维模型；turnRad = 翻过一页时模型额外转过的弧度；introSpin = 入场旋转圈数
+  // 六套可切换的三维模型；turnRad = 翻过一页时模型额外转过的弧度；introSpin = 入场旋转圈数
   const MODELS = {
     geometry: { label: "几何", turnRad: TAU / 5, introSpin: 1.5 },
     earth: { label: "地球", turnRad: TAU / 5, introSpin: 1.0 },
     nebula: { label: "星云", turnRad: TAU / 5, introSpin: 0.72 },
     helix: { label: "螺旋", turnRad: TAU / 5, introSpin: 1.4 },
-    torus: { label: "星环", turnRad: TAU / 5, introSpin: 1.2 }
+    torus: { label: "星环", turnRad: TAU / 5, introSpin: 1.2 },
+    solar: { label: "太阳系", turnRad: TAU / 5, introSpin: 1.05 }
   };
   // 激活站点在模型上的方位角（朝向左侧文字的左前方）
   const STATION_FOCUS = -0.32;
@@ -1025,6 +1026,250 @@
     }
   }
 
+  // ---------- 模型 6：太阳系（太阳 + 五条行星轨道，每页 = 一颗行星） ----------
+  const SOL_TILT = 0.40;                              // 黄道面倾角：俯视一点，轨道才看得出是椭圆
+  const SOL_SUN_R = 0.27;
+  const SOL_ORB = [0.58, 0.80, 1.02, 1.24, 1.50];     // 五条轨道半径
+  const SOL_INC = [0.07, -0.04, 0.025, -0.075, 0.05]; // 各轨道倾角（绕 x 轴）
+  const SOL_PR = [0.055, 0.072, 0.080, 0.062, 0.112]; // 行星半径（第 5 颗是带环的土星）
+  const SOL_WARM = [246, 178, 82], SOL_WARM_HI = [255, 246, 218], SOL_WARM_LO = [226, 122, 54];
+  const SOL_BELT = [];
+  (function buildBelt() {
+    let seed = 20261231;
+    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    for (let i = 0; i < 84; i++) {
+      SOL_BELT.push({ r: 1.325 + rnd() * 0.10, a: rnd() * TAU, y: (rnd() - 0.5) * 0.05, s: 0.6 + rnd() * 0.8 });
+    }
+  })();
+  // 轨道上的点：先绕 x 轴倾斜 inc（各轨道不共面），再随模型整体旋转
+  function solOrbitPoint(r, ang, inc, aX, ay) {
+    const ci = Math.cos(inc), si = Math.sin(inc);
+    const z = r * Math.cos(ang);
+    return rotate([r * Math.sin(ang), -z * si, z * ci], aX, ay);
+  }
+  function drawSolar(cx, cy, S, ax, ay, cMain, cAlt, cThird, solid) {
+    const aX = ax + SOL_TILT;
+    const spinT = reduceMotion ? 0 : state.t;
+    const od = state.overdrive;
+    const baseA = ctx.globalAlpha;
+    const P = (p) => projectU(p, cx, cy, S, FOCAL);
+    const warm = od ? [150, 150, 156] : SOL_WARM;
+    const warmHi = od ? [232, 232, 236] : SOL_WARM_HI;
+    const warmLo = od ? [96, 96, 102] : SOL_WARM_LO;
+    const plCol = [
+      mixRgb(cMain, [255, 255, 255], 0.22),
+      mixRgb(cAlt, [255, 255, 255], 0.30),
+      cMain,
+      cThird,
+      mixRgb(cAlt, cThird, 0.45)
+    ];
+    const ringCol = [cThird, cAlt, cMain, cThird, cAlt];
+
+    // 1) 轨道环（逐段按深度淡出，前后半圈有明暗差）
+    const SEG = 84;
+    for (let i = 0; i < TOTAL_PAGES; i++) {
+      const r = SOL_ORB[i], inc = SOL_INC[i];
+      let px = 0, py = 0, pz = 0, has = false;
+      for (let k = 0; k <= SEG; k++) {
+        const ang = (k / SEG) * TAU;
+        const rp = solOrbitPoint(r, ang, inc, aX, ay);
+        const sp = P(rp);
+        if (has) {
+          const dk = clamp(((rp[2] + pz) / 2 + r) / (2 * r), 0, 1);
+          ctx.strokeStyle = rgba(ringCol[i], (solid ? 0.13 : 0.10) + (solid ? 0.27 : 0.34) * dk);
+          ctx.lineWidth = solid ? 1.1 : 1;
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(sp[0], sp[1]); ctx.stroke();
+        }
+        px = sp[0]; py = sp[1]; pz = rp[2]; has = true;
+      }
+    }
+
+    // 2) 所有可绘制元素（行星 / 卫星 / 土星环 / 小行星带 / 太阳）按深度排序，远 → 近
+    const items = [];
+    let earthRp = null;
+    for (let i = 0; i < TOTAL_PAGES; i++) {
+      const r = SOL_ORB[i], inc = SOL_INC[i];
+      // 行星在站点角附近缓慢摆动（像在轨道上轻轻来回），转到第 i 页时行星 i 停在左前方
+      const ang = STATION_FOCUS + i * MODELS.solar.turnRad + Math.sin(spinT * 0.5 + i * 1.25) * 0.10;
+      const rp = solOrbitPoint(r, ang, inc, aX, ay);
+      const sp = P(rp);
+      stationPts[i] = { x: sp[0], y: sp[1], d: clamp(rp[2] / r, -1, 1) };
+      items.push({ type: "planet", x: sp[0], y: sp[1], z: rp[2], k: FOCAL / (FOCAL - rp[2]), r: SOL_PR[i], col: plCol[i] });
+      if (i === 2) earthRp = rp;
+      if (i === 4) {
+        // 土星环：在行星本地坐标里绕 x 轴倾斜，再跟随整体旋转；按段拆开参与深度排序
+        const ringR0 = SOL_PR[i] * 1.70, ringR1 = SOL_PR[i] * 2.38, tilt = 0.62, NSEG = 44;
+        let pIn = null, pOut = null, pz2 = 0;
+        for (let k = 0; k <= NSEG; k++) {
+          const u = (k / NSEG) * TAU;
+          const mk = (rr) => {
+            const rq = rotate(rotate([rr * Math.sin(u), 0, rr * Math.cos(u)], tilt, 0), aX, ay);
+            const q = [rp[0] + rq[0], rp[1] + rq[1], rp[2] + rq[2]];
+            return { sp: P(q), z: q[2] };
+          };
+          const a = mk(ringR0), b = mk(ringR1);
+          if (k > 0) {
+            items.push({
+              type: "ringseg",
+              pts: [[pIn[0], pIn[1]], [pOut[0], pOut[1]], [b.sp[0], b.sp[1]], [a.sp[0], a.sp[1]]],
+              z: (pz2 + a.z) / 2,
+              col: mixRgb(plCol[i], [255, 255, 255], 0.52)
+            });
+          }
+          pIn = a.sp; pOut = b.sp; pz2 = a.z;
+        }
+      }
+    }
+    // 地球的卫星：绕地球缓慢公转
+    if (earthRp) {
+      const ma = spinT * 1.5 + 0.8, mr = 0.21;
+      const mp = [earthRp[0] + Math.cos(ma) * mr, earthRp[1] + Math.sin(ma) * mr * 0.45, earthRp[2] + Math.sin(ma) * mr * 0.9];
+      const sp = P(mp);
+      items.push({ type: "moon", x: sp[0], y: sp[1], z: mp[2], k: FOCAL / (FOCAL - mp[2]), r: 0.021, col: mixRgb(cMain, [255, 255, 255], 0.55) });
+    }
+    // 小行星带：火星与土星之间，持续缓慢公转（模型里唯一一直动的元素）
+    for (let i = 0; i < SOL_BELT.length; i++) {
+      const b = SOL_BELT[i];
+      const ang = b.a + spinT * 0.10;
+      const rp = rotate([Math.sin(ang) * b.r, b.y, Math.cos(ang) * b.r], aX, ay);
+      const sp = P(rp);
+      items.push({ type: "dot", x: sp[0], y: sp[1], z: rp[2], k: FOCAL / (FOCAL - rp[2]), r: 0.009 * b.s, col: mixRgb(cMain, cAlt, 0.5) });
+    }
+    items.push({ type: "sun", x: cx, y: cy, z: 0 });
+    items.sort((a, b) => a.z - b.z);
+
+    const drawPlanet = (it) => {
+      const rr = it.r * S * it.k;
+      const dk = clamp((it.z + 1.5) / 3.0, 0, 1);
+      ctx.globalAlpha = baseA * (0.22 + 0.30 * dk);
+      const halo = rr * 3.4;
+      ctx.drawImage(glowSprite(quantRgb(it.col)), it.x - halo / 2, it.y - halo / 2, halo, halo);
+      ctx.globalAlpha = baseA;
+      if (solid) {
+        const g = ctx.createRadialGradient(it.x - rr * 0.36, it.y - rr * 0.38, rr * 0.05, it.x, it.y, rr * 1.02);
+        g.addColorStop(0, rgba(mixRgb(it.col, [255, 255, 255], 0.80), 0.99));
+        g.addColorStop(0.42, rgba(mixRgb(it.col, [255, 255, 255], 0.16), 0.98));
+        g.addColorStop(0.84, rgba(it.col, 0.97));
+        g.addColorStop(1, rgba(mixRgb(it.col, [28, 36, 62], 0.40), 0.96));
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(it.x, it.y, rr, 0, TAU); ctx.fill();
+        ctx.strokeStyle = rgba(mixRgb(it.col, [255, 255, 255], 0.55), 0.28 + 0.30 * dk);
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(it.x, it.y, rr, 0, TAU); ctx.stroke();
+      } else {
+        ctx.fillStyle = rgba(mixRgb(it.col, [255, 255, 255], 0.66), 0.26 + 0.34 * dk);
+        ctx.beginPath(); ctx.arc(it.x, it.y, rr * 0.9, 0, TAU); ctx.fill();
+        ctx.strokeStyle = rgba(it.col, 0.36 + 0.54 * dk);
+        ctx.lineWidth = 1.15;
+        ctx.beginPath(); ctx.arc(it.x, it.y, rr * 0.9, 0, TAU); ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255," + (0.5 + 0.4 * dk).toFixed(3) + ")";
+        ctx.beginPath(); ctx.arc(it.x - rr * 0.28, it.y - rr * 0.28, Math.max(1, rr * 0.2), 0, TAU); ctx.fill();
+      }
+    };
+
+    for (let idx = 0; idx < items.length; idx++) {
+      const it = items[idx];
+      ctx.globalAlpha = baseA;
+      if (it.type === "planet") {
+        drawPlanet(it);
+      } else if (it.type === "moon") {
+        const rr = Math.max(1.6, it.r * S * it.k);
+        const dk = clamp((it.z + 1.5) / 3.0, 0, 1);
+        if (solid) {
+          const g = ctx.createRadialGradient(it.x - rr * 0.35, it.y - rr * 0.35, rr * 0.08, it.x, it.y, rr * 1.05);
+          g.addColorStop(0, "rgba(255,255,255,0.98)");
+          g.addColorStop(0.6, rgba(it.col, 0.95));
+          g.addColorStop(1, rgba(mixRgb(it.col, [30, 40, 70], 0.35), 0.95));
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(it.x, it.y, rr, 0, TAU); ctx.fill();
+        } else {
+          ctx.fillStyle = rgba(mixRgb(it.col, [255, 255, 255], 0.5), 0.3 + 0.4 * dk);
+          ctx.beginPath(); ctx.arc(it.x, it.y, rr, 0, TAU); ctx.fill();
+          ctx.strokeStyle = rgba(it.col, 0.4 + 0.5 * dk);
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.arc(it.x, it.y, rr, 0, TAU); ctx.stroke();
+        }
+      } else if (it.type === "ringseg") {
+        const dk = clamp((it.z + 1.6) / 3.2, 0, 1);
+        if (solid) {
+          ctx.fillStyle = rgba(it.col, 0.15 + 0.44 * dk);
+          polyPath(it.pts); ctx.fill();
+        } else {
+          ctx.strokeStyle = rgba(it.col, 0.18 + 0.60 * dk);
+          ctx.lineWidth = 0.9 + 0.6 * dk;
+          ctx.beginPath();
+          ctx.moveTo(it.pts[0][0], it.pts[0][1]); ctx.lineTo(it.pts[3][0], it.pts[3][1]);
+          ctx.moveTo(it.pts[1][0], it.pts[1][1]); ctx.lineTo(it.pts[2][0], it.pts[2][1]);
+          ctx.stroke();
+        }
+      } else if (it.type === "dot") {
+        const dk = clamp((it.z + 1.5) / 3.0, 0, 1);
+        ctx.fillStyle = rgba(it.col, 0.14 + 0.46 * dk);
+        ctx.beginPath(); ctx.arc(it.x, it.y, Math.max(0.6, it.r * S * it.k), 0, TAU); ctx.fill();
+      } else if (it.type === "sun") {
+        const rr = SOL_SUN_R * S;
+        const pulse = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(state.t * 1.1);
+        const glowR = rr * (3.5 + pulse * 0.4);
+        const gr = ctx.createRadialGradient(cx, cy, rr * 0.45, cx, cy, glowR);
+        gr.addColorStop(0, rgba(warm, 0.40 + 0.10 * pulse));
+        gr.addColorStop(0.36, rgba(warm, 0.15 + 0.05 * pulse));
+        gr.addColorStop(1, rgba(warm, 0));
+        ctx.fillStyle = gr;
+        ctx.beginPath(); ctx.arc(cx, cy, glowR, 0, TAU); ctx.fill();
+        if (solid) {
+          const g = ctx.createRadialGradient(cx - rr * 0.30, cy - rr * 0.34, rr * 0.05, cx, cy, rr * 1.02);
+          g.addColorStop(0, rgba(warmHi, 0.99));
+          g.addColorStop(0.42, rgba(warm, 0.99));
+          g.addColorStop(0.86, rgba(warmLo, 0.98));
+          g.addColorStop(1, rgba(mixRgb(warmLo, [110, 56, 30], 0.35), 0.96));
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(cx, cy, rr, 0, TAU); ctx.fill();
+        } else {
+          // 线框太阳：经纬网格球 + 核心柔光
+          const unit = (p) => projectU([p[0] * SOL_SUN_R, p[1] * SOL_SUN_R, p[2] * SOL_SUN_R], cx, cy, S, FOCAL);
+          const line = (pts) => {
+            for (let k = 0; k < pts.length - 1; k++) {
+              const a = pts[k], b = pts[k + 1];
+              const dk = clamp(((a[2] + b[2]) / 2 + 1) / 2, 0, 1);
+              ctx.strokeStyle = rgba(mixRgb(warm, warmHi, 0.25 + 0.4 * dk), 0.12 + 0.62 * dk);
+              ctx.lineWidth = 0.8 + 0.7 * dk;
+              ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+            }
+          };
+          for (let li = -1; li <= 1; li++) {
+            const lat = li * 0.60, cl = Math.cos(lat), sl = Math.sin(lat);
+            const pts = [];
+            for (let k = 0; k <= 30; k++) {
+              const th = (k / 30) * TAU;
+              const rp = rotate([cl * Math.sin(th), sl, cl * Math.cos(th)], aX, ay);
+              const sp = unit(rp);
+              pts.push([sp[0], sp[1], rp[2]]);
+            }
+            line(pts);
+          }
+          for (let mi = 0; mi < 3; mi++) {
+            const lon = (mi / 3) * Math.PI;
+            const pts = [];
+            for (let k = 0; k <= 30; k++) {
+              const th = (k / 30) * TAU;
+              const rp = rotate([Math.cos(th) * Math.sin(lon), Math.sin(th), Math.cos(th) * Math.cos(lon)], aX, ay);
+              const sp = unit(rp);
+              pts.push([sp[0], sp[1], rp[2]]);
+            }
+            line(pts);
+          }
+          const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, rr * 0.95);
+          cg.addColorStop(0, rgba(warmHi, 0.88));
+          cg.addColorStop(0.45, rgba(warm, 0.36));
+          cg.addColorStop(1, rgba(warm, 0));
+          ctx.fillStyle = cg;
+          ctx.beginPath(); ctx.arc(cx, cy, rr * 0.95, 0, TAU); ctx.fill();
+        }
+      }
+    }
+    ctx.globalAlpha = baseA;
+  }
+
   // ---------- 翻页 UI 同步 ----------
   function setUIPage(idx) {
     idx = clampPage(idx);
@@ -1541,7 +1786,7 @@
     const modelKey = state.model;
     const turnRad = MODELS[modelKey].turnRad;
     const spinT = reduceMotion ? 0 : t;
-    const swayAmp = modelKey === "nebula" ? 0.06 : 0.09;
+    const swayAmp = modelKey === "nebula" ? 0.06 : (modelKey === "solar" ? 0.07 : 0.09);
     const sway = Math.sin(spinT * 0.42 + 0.6) * swayAmp;
     const ax = keyPitch + state.pitchUser + state.py * 0.12 + bob;
     // 向左拖动 → 翻页进度 +1，同时模型按 turnRad 旋转；入场时额外旋转并减速归位
@@ -1581,7 +1826,7 @@
       ctx.translate(cx, cy + mScale * 1.46);
       ctx.scale(1, 0.20);
       const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, shR);
-      sg.addColorStop(0, rgba(cAlt, (modelKey === "nebula" ? 0.05 : 0.10) * glideK));
+      sg.addColorStop(0, rgba(cAlt, (modelKey === "nebula" || modelKey === "solar" ? 0.05 : 0.10) * glideK));
       sg.addColorStop(1, rgba(cAlt, 0));
       ctx.fillStyle = sg;
       ctx.beginPath(); ctx.arc(0, 0, shR, 0, TAU); ctx.fill();
@@ -1611,6 +1856,8 @@
       drawHelix(cx, cy, mScale, ax, ay, cMain, cAlt, cThird, state.solid);
     } else if (modelKey === "torus") {
       drawTorus(cx, cy, mScale, ax, ay, cMain, cAlt, cThird, state.solid);
+    } else if (modelKey === "solar") {
+      drawSolar(cx, cy, mScale * 1.02, ax, ay, cMain, cAlt, cThird, state.solid);
     } else {
       drawGeometry(cx, cy, mScale, ax, ay, cMain, cAlt, cThird, state.solid);
     }

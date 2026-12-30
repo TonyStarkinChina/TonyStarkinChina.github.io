@@ -1,5 +1,5 @@
 /* TonyStarkinChina · Interactive 3D Code Universe — Deck Edition
-   旋转右侧 3D 模型翻页（几何 / 地球 / 星云 / 螺旋 / 星环）
+   旋转右侧 3D 模型翻页（几何 / 地球 / 星云 / 螺旋 / 星环 / 太阳系）
    每个页面 = 模型上的一个站点，一条渐变丝线把当前站点连到左侧文字
    保留：8pt 间距 / 6 级字号阶梯 / 统一栅格 / 浅色渐变主题
    body[data-theme] = iris | pearl | titanium，3D 同步配色见 script.js THEMES */
