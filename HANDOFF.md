@@ -436,3 +436,91 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 - [ ] 用户补充真实姓名 / 简介 / 城市 / 联系方式后替换占位文案。
 - [x] 上线验证（2026-12-30）：提交 `41a5e54 feat: 六模型（含钢铁侠）+ 页面站点与连线 + 文案精简 + 模型入场序列` 已推送到 `main`，Pages 构建 `built`。线上 `https://tonystarkinchina.github.io/` 核对：`index.html` 200 且含 `data-model="ironman|helix|torus"`、已无 `hint/stat-model/hud-coords/node-tip`；`script.js` 200（78129 B，含 `drawIronman`/`drawConnector`/`drawTorus`/`drawHelix`/`introSpin`）；`earth-data.js`、`styles.css` 200。无头实拍线上 `?model=ironman` 首屏：加载后仅居中显示旋转中的钢铁侠（可见头盔背面穹顶线框、耳盘、颈部分段、胸甲方舟反应堆），与入场设计一致。
 - [ ] 说明：入场序列每次刷新都会播放（约 2.4s，任意输入可跳过）；如希望同一会话内只播一次，可在 `startIntro()` 前用 `sessionStorage` 判断。
+
+---
+
+## 阶段 11：删除钢铁侠、丝线有机化、星云真三维、参考获奖站点的细节提升（2026-12-30 15:52–16:08）
+
+### 用户需求原文
+
+> 1.钢铁侠太丑了，删除吧。2.这个线和页面连接太僵硬了。3.星云不能立体的转。4.学习一下相似的界面，看看有什么可以提升的地方。
+
+### 备份
+
+- 改动前已把阶段 10 版本完整备份到 `backups/light-iris-v6/`（`index.html` / `styles.css` / `script.js` / `earth-data.js` / `README.md` / `HANDOFF.md`）。回退阶段 11：把这些文件拷回根目录，或 `git revert <阶段11提交>`。
+- 若浏览器 `localStorage.tsc_model` 里还存着 `ironman`，`setModel()` 会因 `MODELS.ironman` 不存在而回落到 `geometry`，无需额外迁移。
+
+### 1) 删除钢铁侠
+
+- `script.js`：删除 `MODELS.ironman`、整段 `IM` 常量与 `drawIronman()`（约 315 行）、`render()` 里的 `ironman` 分支、`swayAmp`/`pitchMul` 的钢铁侠特判（`pitchMul` 直接去掉）；模型注释重新编号为 模型 1 几何 / 2 地球 / 3 星云 / 4 螺旋 / 5 星环。
+- `index.html`：删除 `.model-switch` 里的钢铁侠按钮；canvas `aria-label` 改为「几何、地球、星云、螺旋、星环」。
+- `styles.css` / `README.md` / 测试脚本同步去掉钢铁侠；现在共 **5 个模型**。
+
+### 2) 连线不再僵硬：绸带式丝线 + 速度弹性
+
+旧实现是一条 1.7px 纯色贝塞尔，两端水平切线，起点在相邻两站之间插值（拖动时线头会离开发光的站点）。
+
+- **路径**：桌面端起点沿「模型中心 → 站点」的径向出射（再混入 45% 朝向文字的方向），终点从下方微微上扬切入文字（`c2y = ay + min(44, dist*0.24)`）；移动端保持竖直 S 形。
+- **弹性弯曲**：`render()` 里对 `turn` 的帧间变化做指数平滑得 `state.turnSm`，`bowTarget = clamp(-turnSm * 1200, -34, 34)`，再缓动成 `state.curveBow`；`drawConnector()` 把两个控制点沿弦的法向推开（`c1 += perp*bow`，`c2 += perp*bow*0.8`），整条线像弓一样平滑弯过去，停下后自动回弹。**不要**改成把采样点沿法向硬推——那样大弯曲时法向会翻折、丝线会出现锯齿（见「过程问题」）。
+- **绸带**：按采样点法向生成左右边界多边形，半宽 `hw = (0.35 + 1.55·sin(πu)^0.72) · 收尾系数`（中段最宽约 1.9px，两端收细到 0.1–0.4px），填充 `cMain → cAlt → cThird` 线性渐变；再叠 13px / 5.5px 两层柔光底与 0.85px 白色中心高光。
+- **呼吸波纹**：基准曲线求完法向后叠加 `sin(πu)^1.15 · (idle + sin(2πu + t·0.7)·1.1)`，待机幅度约 ±2px。
+- **流动光点**：3 颗白色小光点沿丝线循环移动（周期约 9s，径向柔光 + 1.9px 实心点，两端淡出）。
+- **端口**：文字侧 17px 柔光 + 3px 白点 + 6.4px 渐变环 + 呼吸外环，随 `grow` 0.86→1 淡入。
+- **翻页转场**：丝线始终从**当前激活站点**（`Math.round(turn)`）出发、连到当前页文字；`pageFade = clamp(1 - |turn - round(turn)|·2.3, 0, 1)` 与文字透明度同曲线，两页交界处文字、激活站点高亮与丝线一起淡出，换站点时不跳变；`frame` 里拆成 `alpha`（丝线，含 pageFade）、`stAlpha`（站点圆点，始终可见）、`pageFade`（激活高亮）。
+
+### 3) 星云真三维
+
+旧实现是把 580 个粒子烘焙成一张 512×512 纹理，运行时只做 2D 旋转 + 纵向缩放，所以只能「平面转」。
+
+- `buildNebula()` 重写：300 个旋臂云团（3 条对数螺旋，`ang = arm·2π/3 + r·3.35`，`r∈[0.08,1.08]`，细碎尺寸 `0.038–0.080`）+ 130 个弥漫云气（盘内厚度 `y∈±0.44(0.3+0.7r)`）+ 150 颗星点（扁球体分布）；固定种子 `20261230`。
+- 删除 `NEB_HALF / NEB_TEX / NEB_A / nebTexCache / getNebulaTexture`。
+- `drawNebula()` 每帧对每个粒子做 `rotate(p, ax + NEB_TILT, ay + sw)`（`NEB_TILT = 0.62`，`sw = -t·spin·0.22` 差速自转），`FOCAL/(FOCAL-z)` 透视投影，按 `z` 排序后远→近绘制；颜色量化到 16 级后复用 `glowSprite()` 缓存（`quantRgb()`）；`ctx.globalAlpha` 必须乘上外层 `modelAlpha`（先读 `baseA`，画完恢复）。
+- 旋臂丝线改为三维螺旋线逐段绘制（深度越近越亮）。
+- 站点：`NEB_ST_R = [0.84,0.56,0.92,0.64,0.44]`、`NEB_ST_H = [0.05,-0.04,0.06,-0.03,0.04]`，与粒子同一套三维旋转；渲染时 `drawNebula(cx, cy, mScale * 1.12, ...)` 略放大。
+- 性能：5 个模型在 1440×900 下实测均为 **60 FPS**（`shots.mjs perf`，`rAF` 计数 2.5s）。
+
+### 4) 参考获奖/一线作品集后的落地提升
+
+调研（`WebSearch`：Awwwards / 3D 作品集模式汇总、2025–2026 web craft 研究包）里反复出现的几条，挑了对当前页面成本低、收益高的落地：
+
+| 参考模式 | 本次落地 |
+|---|---|
+| 速度耦合 / 物理阻尼（AW-2025-Portfolio 的弹簧与阻尼；Kintaro 的 velocity-dependent elements） | 丝线弯曲 `curveBow` 由翻页速度驱动并缓动回弹；流动光点速度固定、翻页越快视觉上越「带风」 |
+| 错峰文字入场（SplitType / stagger reveal） | `.page.is-live .page-body > *` 统一 `pageIn` 0.68s：`opacity 0→1` + `translateY(16px→0)` + `blur(7px→0)`，2–5 子项依次延迟 0.06s；`setUIPage()` 里切换 `.is-live`；`prefers-reduced-motion` 下关闭 |
+| 层次与光（layered shadows / dynamic lighting） | 模型背后主题色呼吸光晕（`mScale·2.5`）+ 下方椭圆柔影（`translate(cx, cy + mScale·1.46)`、`scale(1, 0.20)`），入场时随 `glideK` 淡入 |
+| 键盘焦点可见（craft floor：`:focus-visible`） | `button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }` |
+| 未落地（记录备选） | 自定义跟随光标、磁性按钮、噪点纹理、音效——与当前「轻、静」的浅色基调冲突或增加依赖，暂不做 |
+
+### 本次文件改动
+
+| 文件 | 改动 |
+|---|---|
+| `index.html` | 删钢铁侠按钮；canvas `aria-label` 改为 5 模型 |
+| `styles.css` | 文件头注释；`:focus-visible`；`.page.is-live .page-body > *` 错峰入场关键帧 `pageIn`；reduced-motion 关闭 |
+| `script.js` | 删钢铁侠整段；星云改真三维粒子；`drawConnector` 重写为绸带丝线 + 弹性；`state` 增 `prevTurn / turnSm / curveBow`；`setUIPage` 切 `.is-live`；`render` 增 `curveBow` 更新、`pageFade`、舞台柔光与地面柔影 |
+| `README.md` | 同步为 5 模型、丝线/星云/文字入场/舞台层次说明、备份 v6、修改指引 |
+| `.workbuddy/tests/shots.mjs`、`zoom.mjs`（忽略） | 模型列表去掉 ironman；新增 `perf` 场景（rAF 帧率）；`zoom.mjs` 做连线局部放大截图 |
+
+### 过程中发现并修复的问题
+
+1. **拖动时丝线出现锯齿三角**：最初把采样点沿「已扰动点重新求出的法向」硬推 `bow`（最大 42px），大弯曲时法向翻折，点列来回跳，绸带多边形自交成锯齿。→ 改为把弯曲施加在贝塞尔控制点上，法向只用于 ≤3px 的呼吸波纹，且先对未扰动曲线统一求法向。
+2. **拖动时线头离开发光站点**：旧代码在相邻站点间插值起点，而激活高亮属于 `round(turn)`，中途两者分离。→ 丝线固定从激活站点出发，并用 `pageFade` 在两页交界处整体淡出，站点圆点本身保持可见（`stAlpha`），只有激活高亮随 `pageFade` 淡出。
+3. **星云 alpha 覆盖外层**：`render` 用 `ctx.save(); ctx.globalAlpha = modelAlpha` 包裹模型绘制，星云内部直接写 `ctx.globalAlpha = a` 会丢掉模型入场/切换的淡入 → 先读 `baseA`，粒子绘制写 `baseA * a`，结束恢复。
+4. **星云首版像一坨色块**：云团尺寸 0.085–0.16、粒子少且散，叠成团块看不出旋臂 → 粒子增到 300、尺寸减到 0.038–0.080、旋臂更紧（`r·3.35`）、`r` 延伸到 1.08，整体 `×1.12`，旋臂结构清晰。
+5. **星云差速自转导致旋臂越转越散**：旋臂粒子 `spin` 随机范围收窄到 `0.42–0.58`，保证长时间停留后仍保持螺旋形状。
+
+### 验证（无头 Chrome + CDP）
+
+- `node --check script.js` 通过；`pages`（5 模型 × 5 页）、`drag`、`middrag`、`intro`、`mobile`（390×844 / 390×667）、`tablet`（768×1024）、`perf` 全部 **0 报错**。
+- 帧率：nebula / geometry / earth / helix / torus 均 60 FPS（1440×900，2.5s rAF 计数与 HUD 读数一致）。
+- 目视：`v6-nebula-0`（三旋臂粒子云，前后景深可见）、`v6-geo-1`（丝线从站点 02 沿径向弯向文字）、`p-helix-3`（站点 04 丝线柔和上扬进入文字）、`zoom-rest`（绸带中段饱满、两端收细、光点与端口柔光）、`zoom-drag2 / zoom-drag3`（拖动中丝线平滑鼓起无锯齿）、`m-390x844-0-nebula`（移动端丝线竖直连到文字顶部）。
+- 布局度量与阶段 10 一致：1440×900 首页/关于/作品 `.page-body` 仍为 [160,259,785,613] / [160,296,785,576] / [160,235,785,638]；模型切换 [919..1197, 839..876]（5 个按钮）；390×844 作品页底 673 < 切换 760 < 分页 807；390×667 作品页底 546 < 切换 587 < 分页 632；768×1024 无重叠。
+- 入场时间线不变：1950ms 移除 `body.intro`，2250ms 文字 opacity 0.80，2700ms 全部就位；`reducedMotion` 下加载即终态。
+- 拖动回归：向左拖 340px → 01→02（`#about`）；滚轮 → 03。
+
+### 待办
+
+- [ ] 上线验证（提交后补）。
+- [ ] 用户确认：丝线粗细 / 弯曲幅度 / 光点数量是否合意；星云是否再放大或调色。
+- [ ] 用户补充真实姓名 / 简介 / 城市 / 联系方式后替换占位文案。
+

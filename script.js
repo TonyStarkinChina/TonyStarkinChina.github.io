@@ -1,12 +1,12 @@
 /* =========================================================================
    TonyStarkinChina · Interactive 3D Code Universe — Deck Edition v2
    纯原生 JS，无第三方依赖；可直接在 GitHub Pages 运行。
-   交互核心：拖动 / 滚轮 / 方向键旋转右侧 3D 模型（几何 / 钢铁侠 / 地球 /
-             星云 / 螺旋 / 星环），转动角度与页面进度绑定，转到下一页。
+   交互核心：拖动 / 滚轮 / 方向键旋转右侧 3D 模型（几何 / 地球 / 星云 /
+             螺旋 / 星环），转动角度与页面进度绑定，转到下一页。
    每个页面 = 模型上的一个站点（01–05），当前站点用一条渐变曲线连到左侧文字。
    入场：先只有模型 → 旋转 → 模型落位到右侧 → 文字与界面出现（任意输入可跳过）。
    模块：CONFIG → 工具 → STATE/BOOT → THEME/MODEL → GITHUB DATA →
-         3D ENGINE（几何/钢铁侠/地球/星云/螺旋/星环）→ 站点与连线 → DECK CONTROLLER
+         3D ENGINE（几何/地球/星云/螺旋/星环）→ 站点与连线 → DECK CONTROLLER
    ========================================================================= */
 (function () {
   "use strict";
@@ -33,10 +33,9 @@
       accent: [196, 160, 116], overdrive: [38, 35, 32]
     }
   };
-  // 六套可切换的三维模型；turnRad = 翻过一页时模型额外转过的弧度；introSpin = 入场旋转圈数
+  // 五套可切换的三维模型；turnRad = 翻过一页时模型额外转过的弧度；introSpin = 入场旋转圈数
   const MODELS = {
     geometry: { label: "几何", turnRad: TAU / 5, introSpin: 1.5 },
-    ironman: { label: "钢铁侠", turnRad: 0.22, introSpin: 0.62 },
     earth: { label: "地球", turnRad: TAU / 5, introSpin: 1.0 },
     nebula: { label: "星云", turnRad: TAU / 5, introSpin: 0.72 },
     helix: { label: "螺旋", turnRad: TAU / 5, introSpin: 1.4 },
@@ -135,7 +134,9 @@
     // 入场与连线
     introStart: 0,
     reveal: 1,
-    curveBorn: 0
+    curveBorn: 0,
+    // 连线弹性（翻页速度 → 弯曲）
+    prevTurn: 0, turnSm: 0, curveBow: 0
   };
 
   // ---------- BOOT ----------
@@ -191,7 +192,7 @@
   const savedTheme = (() => { try { return localStorage.getItem("tsc_theme"); } catch (_) { return null; } })();
   applyTheme(urlParams.get("theme") || savedTheme);
 
-  // ---------- 模型切换（几何 / 钢铁侠 / 地球 / 星云 / 螺旋 / 星环）与渲染模式 ----------
+  // ---------- 模型切换（几何 / 地球 / 星云 / 螺旋 / 星环）与渲染模式 ----------
   const modelBtns = Array.from(document.querySelectorAll(".model-switch .seg-btn"));
   function setModel(name) {
     const key = MODELS[name] ? name : "geometry";
@@ -463,51 +464,53 @@
     }
   })();
 
-  // 星云粒子（三条旋臂 + 弥漫云气 + 星点），固定种子保证每次形状一致
+  // 星云粒子（三条旋臂 + 弥漫云气 + 立体星点）：全部存三维坐标，渲染时逐点透视投影
+  const NEB_TILT = 0.62;                            // 星系盘倾角
+  const NEB_ST_R = [0.84, 0.56, 0.92, 0.64, 0.44];  // 5 个页面站点在星系盘上的半径
+  const NEB_ST_H = [0.05, -0.04, 0.06, -0.03, 0.04];
   const nebulaParts = [];
   (function buildNebula() {
     let seed = 20261230;
     function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
-    for (let i = 0; i < 420; i++) {
-      const isArm = i < 280;
-      let r, ang, y, arm = -1;
-      if (isArm) {
-        arm = i % 3;
-        r = 0.12 + Math.pow(rnd(), 0.9) * 0.84;
-        ang = arm * (Math.PI * 2 / 3) + r * 2.9 + (rnd() - 0.5) * (0.52 - r * 0.2);
-        y = (rnd() - 0.5) * (0.06 + r * 0.08);
-      } else {
-        r = 0.16 + rnd() * 0.78;
-        ang = rnd() * Math.PI * 2;
-        y = (rnd() - 0.5) * 0.40 * (0.3 + r);
-      }
+    // 旋臂云团（300）：细碎云团沿对数螺旋排布，让三条旋臂的结构清楚可辨
+    for (let i = 0; i < 300; i++) {
+      const arm = i % 3;
+      const r = 0.08 + Math.pow(rnd(), 0.88) * 1.0;
+      const ang = arm * (TAU / 3) + r * 3.35 + (rnd() - 0.5) * (0.34 - r * 0.12);
+      const y = (rnd() - 0.5) * (0.04 + r * 0.09);
       nebulaParts.push({
-        star: false, arm: arm,
+        star: false, arm: arm, r: r,
         x: Math.cos(ang) * r, y: y, z: Math.sin(ang) * r,
-        r: r,
-        size: (isArm ? 0.105 : 0.22) * (0.55 + rnd() * 0.85) + r * 0.04,
-        t: rnd(),
-        a: (isArm ? 0.72 : 0.28) * (0.45 + rnd() * 0.55),
-        spin: 0.55 + rnd() * 0.55
+        size: (0.038 + rnd() * 0.042) * (0.55 + r * 0.9),
+        t: rnd(), a: 0.58 + rnd() * 0.42, spin: 0.42 + rnd() * 0.16
       });
     }
-    for (let i = 0; i < 160; i++) {
-      const r = 0.08 + Math.pow(rnd(), 0.7) * 1.02, ang = rnd() * Math.PI * 2;
+    // 弥漫云气（130）：盘内留厚度，转动时有明显的前后遮挡与视差
+    for (let i = 0; i < 130; i++) {
+      const r = 0.14 + Math.pow(rnd(), 0.82) * 0.94;
+      const ang = rnd() * TAU;
+      const y = (rnd() - 0.5) * 0.44 * (0.3 + r * 0.7);
       nebulaParts.push({
-        star: true, arm: -1,
-        x: Math.cos(ang) * r, y: (rnd() - 0.5) * 0.26, z: Math.sin(ang) * r,
-        r: r, size: 0.008 + rnd() * 0.011, t: rnd(),
-        a: 0.4 + rnd() * 0.5, spin: 1
+        star: false, arm: -1, r: r,
+        x: Math.cos(ang) * r, y: y, z: Math.sin(ang) * r,
+        size: 0.13 + rnd() * 0.11,
+        t: rnd(), a: 0.20 + rnd() * 0.22, spin: 0.55 + rnd() * 0.6
+      });
+    }
+    // 星点（150）：分布在一个扁球体内
+    for (let i = 0; i < 150; i++) {
+      const r = 0.12 + Math.pow(rnd(), 0.62) * 1.08;
+      const ang = rnd() * TAU;
+      const lat = (rnd() - 0.5) * 1.1;
+      const cl = Math.cos(lat);
+      nebulaParts.push({
+        star: true, arm: -1, r: r,
+        x: Math.cos(ang) * cl * r, y: Math.sin(lat) * r * 0.7, z: Math.sin(ang) * cl * r,
+        size: 0.012 + rnd() * 0.016,
+        t: rnd(), a: 0.45 + rnd() * 0.5, spin: 1
       });
     }
   })();
-
-  // 星云整张纹理预烘焙（云团叠色 + 旋臂丝线 + 星点），运行时只做一次旋转 / 压缩绘制
-  const NEB_HALF = 1.55; // 纹理覆盖舞台中心 ±1.55R
-  const NEB_TEX = 512;
-  const NEB_A = Math.PI + 0.30; // 激活站点在星云上的屏幕方位
-  const NEB_ST_R = [0.80, 0.54, 0.90, 0.62, 0.42];
-  const nebTexCache = new Map();
 
   // 柔光贴图缓存（按颜色缓存，避免每帧创建渐变）
   const spriteCache = new Map();
@@ -526,6 +529,14 @@
     g.fillRect(0, 0, 96, 96);
     spriteCache.set(key, c);
     return c;
+  }
+  // 把颜色量化到 16 级，保证星云粒子共用少量柔光贴图
+  function quantRgb(c) {
+    return [
+      Math.min(255, Math.round(c[0] / 16) * 16),
+      Math.min(255, Math.round(c[1] / 16) * 16),
+      Math.min(255, Math.round(c[2] / 16) * 16)
+    ];
   }
 
   // 投影与旋转（y 向上为 projectU，y 向下为 project）
@@ -667,323 +678,7 @@
     }
   }
 
-  // ---------- 模型 2：钢铁侠（头盔 + 面甲 + 双眼 + 方舟反应堆 + 肩甲） ----------
-  const IM = {
-    hy: 0.36, ha: 0.54, hb: 0.62, hc: 0.56,
-    red: [206, 36, 46], redDark: [122, 16, 26],
-    gold: [238, 182, 86], goldDark: [158, 102, 34],
-    arc: [70, 200, 255], arcCore: [244, 252, 255]
-  };
-  function imZ(x, yr) {
-    const u = 1 - (x * x) / (IM.ha * IM.ha) - (yr * yr) / (IM.hb * IM.hb);
-    return IM.hc * Math.sqrt(Math.max(0.015, u));
-  }
-  function imZt(x) { return 0.36 * Math.cos(clamp(x / 1.1, -1, 1) * 1.25) + 0.02; }
-  function imPoint(x, yr, lift) { return [x, IM.hy + yr, imZ(x, yr) + (lift || 0)]; }
-  const IM_FACE = [
-    [0, 0.455], [-0.15, 0.435], [-0.27, 0.365], [-0.385, 0.215], [-0.438, 0.04], [-0.445, -0.10],
-    [-0.39, -0.22], [-0.33, -0.36], [-0.26, -0.46], [-0.15, -0.545], [0, -0.575],
-    [0.15, -0.545], [0.26, -0.46], [0.33, -0.36], [0.39, -0.22], [0.445, -0.10],
-    [0.438, 0.04], [0.385, 0.215], [0.27, 0.365], [0.15, 0.435]
-  ];
-  const IM_EYE_L = [[-0.375, 0.185], [-0.075, 0.075], [-0.09, 0.005], [-0.365, 0.105]];
-  const IM_EYE_R = IM_EYE_L.map((p) => [-p[0], p[1]]).reverse();
-  const IM_LINES = [
-    [[0, 0.45], [0, 0.14]],
-    [[0, 0.14], [-0.075, 0.075]],
-    [[0, 0.14], [0.075, 0.075]],
-    [[-0.375, 0.185], [-0.405, 0.225]],
-    [[0.375, 0.185], [0.405, 0.225]],
-    [[-0.032, 0.085], [-0.058, -0.005], [-0.046, -0.075]],
-    [[0.032, 0.085], [0.058, -0.005], [0.046, -0.075]],
-    [[-0.068, -0.088], [0.068, -0.088]],
-    [[-0.362, 0.10], [-0.33, -0.04], [-0.27, -0.19], [-0.222, -0.255]],
-    [[0.362, 0.10], [0.33, -0.04], [0.27, -0.19], [0.222, -0.255]],
-    [[-0.235, -0.32], [-0.185, -0.44], [-0.128, -0.52]],
-    [[0.235, -0.32], [0.185, -0.44], [0.128, -0.52]]
-  ];
-  const IM_MOUTH = [[-0.215, -0.272], [0.215, -0.272], [0.215, -0.304], [-0.215, -0.304]];
-  const IM_TORSO = [
-    [-0.24, -0.42], [0.24, -0.42], [0.46, -0.48], [0.74, -0.55], [0.96, -0.66], [1.08, -0.82],
-    [1.05, -1.02], [0.92, -1.08], [0.62, -1.10], [-0.62, -1.10], [-0.92, -1.08], [-1.05, -1.02],
-    [-1.08, -0.82], [-0.96, -0.66], [-0.74, -0.55], [-0.46, -0.48]
-  ];
-  const IM_NECK = [[-0.17, -0.22], [0.17, -0.22], [0.235, -0.47], [-0.235, -0.47]];
-  const IM_TORSO_LINES = [
-    [[-0.27, -0.51], [-0.62, -0.615], [-0.95, -0.715]],
-    [[0.27, -0.51], [0.62, -0.615], [0.95, -0.715]],
-    [[-0.60, -0.63], [-0.57, -0.85], [-0.63, -1.08]],
-    [[0.60, -0.63], [0.57, -0.85], [0.63, -1.08]]
-  ];
-  const IM_COLLAR = [[-0.245, -0.455], [0, -0.625], [0.245, -0.455]];
-  const IM_REACTOR = [0, -0.85];
-  const IM_STN = [
-    imPoint(0, 0.37, 0.05),
-    imPoint(-0.405, 0.235, 0.05),
-    [0, IM_REACTOR[1], imZt(0) + 0.05],
-    [-0.74, -0.80, imZt(-0.74) + 0.06],
-    [0.553, IM.hy + 0.10, 0.08]
-  ];
-  // 头盔穹顶（低多边形椭球壳）
-  const IM_DOME = [];
-  (function buildDome() {
-    const NT = 20, NP = 10, lat0 = -1.34, lat1 = 1.34;
-    function pt(i, j) {
-      const th = -Math.PI + (j / NT) * TAU;
-      const ph = lat0 + (i / NP) * (lat1 - lat0);
-      const cp = Math.cos(ph), sp = Math.sin(ph);
-      return [IM.ha * cp * Math.sin(th), IM.hb * sp, IM.hc * cp * Math.cos(th)];
-    }
-    for (let i = 0; i < NP; i++) {
-      for (let j = 0; j < NT; j++) {
-        const a = pt(i, j), b = pt(i, j + 1), c = pt(i + 1, j + 1), d = pt(i + 1, j);
-        const cxq = (a[0] + b[0] + c[0] + d[0]) / 4;
-        const cyq = (a[1] + b[1] + c[1] + d[1]) / 4;
-        const czq = (a[2] + b[2] + c[2] + d[2]) / 4;
-        IM_DOME.push({
-          v: [
-            [a[0], a[1] + IM.hy, a[2]], [b[0], b[1] + IM.hy, b[2]],
-            [c[0], c[1] + IM.hy, c[2]], [d[0], d[1] + IM.hy, d[2]]
-          ],
-          n: [cxq / (IM.ha * IM.ha), cyq / (IM.hb * IM.hb), czq / (IM.hc * IM.hc)]
-        });
-      }
-    }
-  })();
-
-  function drawIronman(cx, cy, S, ax, ay, cMain, cAlt, cThird, solid) {
-    const od = state.overdrive;
-    const tint = (c) => od ? [Math.round(c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11),
-                              Math.round(c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11),
-                              Math.round(c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11)] : c;
-    const red = tint(IM.red), redDark = tint(IM.redDark);
-    const gold = tint(IM.gold), goldDark = tint(IM.goldDark);
-    const arcCol = od ? [150, 160, 170] : IM.arc;
-    const arcCore = od ? [252, 252, 252] : IM.arcCore;
-    const lw = Math.max(1, S / 150);
-    const L = [-0.38, 0.55, 0.74];
-    const P = (p) => projectU(p, cx, cy, S);
-    const axT = ax * 0.55, ayT = ay * 0.55;   // 躯干跟随角度更小，像半身像
-    const axN = ax * 0.78, ayN = ay * 0.78;
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-
-    // 1) 颈部（在高光色上做分段）
-    {
-      const zN = (x) => 0.20 * Math.cos(clamp(x / 0.3, -1, 1) * 1.3) + 0.02;
-      const np = IM_NECK.map(([x, y]) => P(rotate([x, y, zN(x)], axN, ayN)));
-      const ng = ctx.createLinearGradient(cx - S * 0.2, cy, cx + S * 0.2, cy + S * 0.6);
-      if (solid) {
-        ng.addColorStop(0, rgba(mixRgb(gold, [255, 255, 255], 0.25), 0.97));
-        ng.addColorStop(1, rgba(mixRgb(gold, goldDark, 0.6), 0.97));
-      } else {
-        ng.addColorStop(0, rgba(mixRgb(gold, [255, 255, 255], 0.7), 0.75));
-        ng.addColorStop(1, rgba(mixRgb(goldDark, [255, 255, 255], 0.62), 0.65));
-      }
-      ctx.fillStyle = ng;
-      polyPath(np); ctx.fill();
-      ctx.strokeStyle = rgba(solid ? goldDark : mixRgb(goldDark, gold, 0.35), 0.72);
-      ctx.lineWidth = lw * 1.2; ctx.stroke();
-      ctx.strokeStyle = rgba(goldDark, solid ? 0.5 : 0.5);
-      ctx.lineWidth = lw;
-      for (let k = 0; k < 3; k++) {
-        const y = -0.28 - k * 0.06;
-        const a = P(rotate([-0.185, y, zN(-0.185)], axN, ayN));
-        const b = P(rotate([0.185, y, zN(0.185)], axN, ayN));
-        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-      }
-    }
-
-    // 2) 胸甲
-    {
-      const tor3 = IM_TORSO.map(([x, y]) => rotate([x, y, imZt(x)], axT, ayT));
-      const torP = tor3.map(P);
-      let tz = 0; for (const p of tor3) tz += p[2]; tz /= tor3.length;
-      const depthK = clamp((tz + 0.5) / 1.1, 0.3, 1);
-      const tg = ctx.createLinearGradient(cx - S * 1.0, cy - S * 0.2, cx + S * 1.0, cy + S * 1.0);
-      if (solid) {
-        tg.addColorStop(0, rgba(mixRgb(red, [255, 255, 255], 0.22), 0.97));
-        tg.addColorStop(0.55, rgba(red, 0.97));
-        tg.addColorStop(1, rgba(redDark, 0.97));
-      } else {
-        tg.addColorStop(0, rgba(mixRgb(red, [255, 255, 255], 0.84), 0.58 * depthK));
-        tg.addColorStop(1, rgba(mixRgb(redDark, [255, 255, 255], 0.76), 0.5 * depthK));
-      }
-      ctx.fillStyle = tg;
-      polyPath(torP); ctx.fill();
-      ctx.strokeStyle = rgba(solid ? redDark : red, solid ? 0.6 : 0.62 * depthK);
-      ctx.lineWidth = lw * 1.5; ctx.stroke();
-      // 装甲缝线
-      ctx.strokeStyle = rgba(solid ? redDark : red, solid ? 0.55 : 0.5 * depthK);
-      ctx.lineWidth = lw * 1.1;
-      for (const line of IM_TORSO_LINES) {
-        const pts = line.map(([x, y]) => P(rotate([x, y, imZt(x) + 0.012], axT, ayT)));
-        tracePath(pts); ctx.stroke();
-      }
-      const col = IM_COLLAR.map(([x, y]) => P(rotate([x, y, imZt(x) + 0.012], axT, ayT)));
-      ctx.strokeStyle = rgba(solid ? goldDark : gold, 0.85);
-      ctx.lineWidth = lw * 1.3;
-      tracePath(col); ctx.stroke();
-    }
-
-    // 3) 头盔穹顶
-    {
-      const quads = [];
-      for (let qi = 0; qi < IM_DOME.length; qi++) {
-        const q = IM_DOME[qi];
-        const rn = rotate(q.n, ax, ay);
-        const nl = Math.hypot(rn[0], rn[1], rn[2]) || 1;
-        const nz = rn[2] / nl;
-        if (nz <= 0.02) continue;
-        const rv = q.v.map((v) => rotate(v, ax, ay));
-        const light = Math.max(0, (rn[0] * L[0] + rn[1] * L[1] + rn[2] * L[2]) / nl);
-        let zs = 0; for (const v of rv) zs += v[2];
-        quads.push({ p: rv.map(P), z: zs / 4, light: light, nz: nz });
-      }
-      quads.sort((a, b) => a.z - b.z);
-      for (const q of quads) {
-        if (solid) {
-          const base = mixRgb(redDark, red, 0.22 + 0.78 * q.light);
-          ctx.fillStyle = rgba(mixRgb(base, [255, 255, 255], 0.05 + 0.12 * q.light), 0.97);
-          polyPath(q.p); ctx.fill();
-          ctx.strokeStyle = rgba(redDark, 0.22);
-          ctx.lineWidth = 0.6; ctx.stroke();
-        } else {
-          ctx.strokeStyle = rgba(mixRgb(red, redDark, 0.2), 0.05 + 0.30 * q.nz);
-          ctx.lineWidth = lw;
-          ctx.beginPath();
-          ctx.moveTo(q.p[0][0], q.p[0][1]); ctx.lineTo(q.p[1][0], q.p[1][1]);
-          ctx.lineTo(q.p[2][0], q.p[2][1]); ctx.lineTo(q.p[3][0], q.p[3][1]);
-          ctx.closePath(); ctx.stroke();
-        }
-      }
-    }
-
-    // 4) 耳侧圆盘
-    const drawEar = (sx) => {
-      const yc = IM.hy + 0.10, r = 0.13, xx = sx * (IM.ha + 0.015);
-      const cen = rotate([xx, yc, 0], ax, ay);
-      if (cen[2] < -0.02) return;
-      const ring = [], inner = [];
-      for (let k = 0; k < 18; k++) {
-        const t = (k / 18) * TAU;
-        ring.push(P(rotate([xx, yc + Math.cos(t) * r, Math.sin(t) * r], ax, ay)));
-      }
-      for (let k = 0; k < 14; k++) {
-        const t = (k / 14) * TAU;
-        inner.push(P(rotate([xx, yc + Math.cos(t) * r * 0.5, Math.sin(t) * r * 0.5], ax, ay)));
-      }
-      ctx.fillStyle = solid ? rgba(redDark, 0.95) : rgba(mixRgb(redDark, [255, 255, 255], 0.55), 0.72);
-      polyPath(ring); ctx.fill();
-      ctx.strokeStyle = rgba(solid ? gold : red, solid ? 0.9 : 0.68);
-      ctx.lineWidth = lw * 1.3; ctx.stroke();
-      ctx.strokeStyle = rgba(goldDark, 0.72); ctx.lineWidth = lw;
-      polyPath(inner); ctx.stroke();
-    };
-    drawEar(-1);
-    drawEar(1);
-
-    // 5) 金色面甲（正对镜头时才绘制）
-    const faceRot = IM_FACE.map(([x, yr]) => rotate(imPoint(x, yr, 0.028), ax, ay));
-    let fz = 0; for (const v of faceRot) fz += v[2]; fz /= faceRot.length;
-    if (fz > 0.02) {
-      const fp = faceRot.map(P);
-      const fg = ctx.createLinearGradient(cx - S * 0.44, cy - S * 0.62, cx + S * 0.44, cy + S * 0.56);
-      if (solid) {
-        fg.addColorStop(0, rgba(mixRgb(gold, [255, 255, 255], 0.42), 0.97));
-        fg.addColorStop(0.5, rgba(gold, 0.97));
-        fg.addColorStop(1, rgba(mixRgb(gold, goldDark, 0.68), 0.97));
-      } else {
-        fg.addColorStop(0, "rgba(255, 248, 230, 0.88)");
-        fg.addColorStop(1, "rgba(255, 238, 206, 0.66)");
-      }
-      ctx.fillStyle = fg;
-      polyPath(fp); ctx.fill();
-      ctx.strokeStyle = rgba(solid ? goldDark : mixRgb(goldDark, gold, 0.3), 0.85);
-      ctx.lineWidth = lw * 1.5; ctx.stroke();
-      // 甲片分割线
-      ctx.strokeStyle = rgba(mixRgb(goldDark, redDark, 0.35), solid ? 0.72 : 0.62);
-      ctx.lineWidth = lw * 1.05;
-      for (const line of IM_LINES) {
-        const pts = line.map(([x, yr]) => P(rotate(imPoint(x, yr, 0.034), ax, ay)));
-        tracePath(pts); ctx.stroke();
-      }
-      // 嘴部开槽
-      const mouthP = IM_MOUTH.map(([x, yr]) => P(rotate(imPoint(x, yr, 0.034), ax, ay)));
-      ctx.fillStyle = rgba(mixRgb(goldDark, [70, 36, 24], 0.5), solid ? 0.86 : 0.78);
-      polyPath(mouthP); ctx.fill();
-      ctx.strokeStyle = rgba(goldDark, 0.55); ctx.lineWidth = lw; ctx.stroke();
-      const m1 = P(rotate(imPoint(0, -0.272, 0.036), ax, ay));
-      const m2 = P(rotate(imPoint(0, -0.312, 0.036), ax, ay));
-      ctx.strokeStyle = rgba(goldDark, 0.6);
-      ctx.beginPath(); ctx.moveTo(m1[0], m1[1]); ctx.lineTo(m2[0], m2[1]); ctx.stroke();
-      // 双眼（发光）
-      const eye = (poly) => {
-        const pts = poly.map(([x, yr]) => P(rotate(imPoint(x, yr, 0.036), ax, ay)));
-        let ex = 0, ey = 0; for (const p of pts) { ex += p[0]; ey += p[1]; }
-        ex /= pts.length; ey /= pts.length;
-        const gr = ctx.createRadialGradient(ex, ey, 0, ex, ey, S * 0.30);
-        gr.addColorStop(0, rgba(arcCol, solid ? 0.46 : 0.34));
-        gr.addColorStop(1, rgba(arcCol, 0));
-        ctx.fillStyle = gr;
-        ctx.beginPath(); ctx.arc(ex, ey, S * 0.30, 0, TAU); ctx.fill();
-        polyPath(pts);
-        ctx.fillStyle = rgba(arcCore, 0.96); ctx.fill();
-        ctx.strokeStyle = rgba(arcCol, 0.9); ctx.lineWidth = lw * 1.2; ctx.stroke();
-      };
-      eye(IM_EYE_L);
-      eye(IM_EYE_R);
-    }
-
-    // 6) 方舟反应堆
-    {
-      const rx = IM_REACTOR[0], ry = IM_REACTOR[1], rz = imZt(0) + 0.04;
-      const ringPts = (r, n) => {
-        const arr = [];
-        for (let k = 0; k < n; k++) {
-          const t = (k / n) * TAU;
-          arr.push(P(rotate([rx + Math.cos(t) * r, ry + Math.sin(t) * r, rz], axT, ayT)));
-        }
-        return arr;
-      };
-      const cen = P(rotate([rx, ry, rz], axT, ayT));
-      const gr = ctx.createRadialGradient(cen[0], cen[1], 0, cen[0], cen[1], S * 0.46);
-      gr.addColorStop(0, rgba(arcCol, solid ? 0.42 : 0.32));
-      gr.addColorStop(0.5, rgba(arcCol, 0.12));
-      gr.addColorStop(1, rgba(arcCol, 0));
-      ctx.fillStyle = gr;
-      ctx.beginPath(); ctx.arc(cen[0], cen[1], S * 0.46, 0, TAU); ctx.fill();
-
-      const outer = ringPts(0.185, 28), mid = ringPts(0.125, 24), core = ringPts(0.078, 18);
-      ctx.fillStyle = rgba(arcCol, solid ? 0.30 : 0.14);
-      polyPath(outer); ctx.fill();
-      ctx.strokeStyle = rgba(arcCol, 0.85); ctx.lineWidth = lw * 1.7;
-      polyPath(outer); ctx.stroke();
-      ctx.strokeStyle = rgba(arcCol, 0.62); ctx.lineWidth = lw * 1.05;
-      polyPath(mid); ctx.stroke();
-      // 辐条
-      ctx.strokeStyle = rgba(arcCol, 0.7); ctx.lineWidth = lw * 1.2;
-      for (let k = 0; k < 8; k++) {
-        const t = (k / 8) * TAU + 0.2;
-        const a = P(rotate([rx + Math.cos(t) * 0.128, ry + Math.sin(t) * 0.128, rz], axT, ayT));
-        const b = P(rotate([rx + Math.cos(t) * 0.182, ry + Math.sin(t) * 0.182, rz], axT, ayT));
-        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-      }
-      ctx.fillStyle = rgba(arcCore, 0.97);
-      polyPath(core); ctx.fill();
-      ctx.strokeStyle = rgba([255, 255, 255], 0.9); ctx.lineWidth = lw; ctx.stroke();
-    }
-
-    // 7) 页面站点
-    for (let i = 0; i < TOTAL_PAGES; i++) {
-      const bodyPart = (i === 2 || i === 3);
-      const rp = rotate(IM_STN[i], bodyPart ? axT : ax, bodyPart ? ayT : ay);
-      const sp = P(rp);
-      stationPts[i] = { x: sp[0], y: sp[1], d: clamp(rp[2] / 0.62, -1, 1) };
-    }
-  }
-
-  // ---------- 模型 3：地球（大陆点阵 + 经纬网 + 大气光晕） ----------
+  // ---------- 模型 2：地球（大陆点阵 + 经纬网 + 大气光晕） ----------
   const EARTH_STN_LAT = [0.56, -0.22, 0.10, -0.44, 0.32];
   function drawEarth(cx, cy, R, ax, ay, cMain, cAlt, cThird, solid) {
     const aX = ax + 0.32;   // 地轴倾角
@@ -1072,115 +767,95 @@
     }
   }
 
-  // ---------- 模型 4：星云（预烘焙螺旋星云纹理） ----------
-  function getNebulaTexture(cMain, cAlt, cThird, solid, pkey) {
-    const key = pkey + (solid ? "|s" : "|w");
-    let tex = nebTexCache.get(key);
-    if (tex) return tex;
-    tex = document.createElement("canvas");
-    tex.width = tex.height = NEB_TEX;
-    const t = tex.getContext("2d");
-    const C = NEB_TEX / 2, U = C / NEB_HALF;
-    const cosX = Math.cos(0.62), sinX = Math.sin(0.62);
-    const f0 = 4.6;
+  // ---------- 模型 3：星云（三维粒子云，逐点透视投影 + 深度排序） ----------
+  function drawNebula(cx, cy, R, ax, ay, cMain, cAlt, cThird, solid) {
+    const aX = ax + NEB_TILT;
+    const spinT = reduceMotion ? 0 : state.t;
+    const baseA = ctx.globalAlpha;
 
-    t.globalCompositeOperation = "multiply";
-    for (let i = 0; i < nebulaParts.length; i++) {
-      const p = nebulaParts[i];
-      if (p.star) continue;
-      const y1 = p.y * cosX - p.z * sinX;
-      const z1 = p.y * sinX + p.z * cosX;
-      const k = f0 / (f0 - z1 * 0.9);
-      const lx = C + p.x * k * U;
-      const ly = C - y1 * k * U;
-      const size = p.size * 2.9 * k * U;
-      let col;
-      if (p.arm >= 0) {
-        const base = p.arm === 0 ? cMain : (p.arm === 1 ? cAlt : cThird);
-        col = mixRgb(base, [255, 255, 255], 0.20 + p.t * 0.22);
-      } else {
-        const tt = clamp(p.r * 0.78 + p.t * 0.22, 0, 0.98);
-        col = tt < 0.5 ? mixRgb(cMain, cAlt, tt / 0.5) : mixRgb(cAlt, cThird, (tt - 0.5) / 0.5);
-        col = mixRgb(col, [255, 255, 255], 0.34 + (p.t > 0.8 ? 0.24 : 0));
-      }
-      const zf = clamp((z1 + 1.1) / 2.2, 0, 1);
-      t.globalAlpha = clamp(p.a * (0.40 + 0.45 * zf) * (solid ? 0.86 : 0.62) * 0.82, 0, 1);
-      t.drawImage(glowSprite(col), lx - size / 2, ly - size / 2, size, size);
-    }
-    t.globalCompositeOperation = "source-over";
-    t.globalAlpha = 1;
-
-    const coreCol = mixRgb(cAlt, [255, 255, 255], 0.55);
-    const core = t.createRadialGradient(C, C, 0, C, C, U * 0.62);
-    core.addColorStop(0, rgba(coreCol, solid ? 0.9 : 0.68));
-    core.addColorStop(0.4, rgba(mixRgb(cMain, [255, 255, 255], 0.3), solid ? 0.32 : 0.2));
+    // 1) 星系核心柔光
+    const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.95);
+    core.addColorStop(0, rgba(mixRgb(cAlt, [255, 255, 255], 0.55), solid ? 0.62 : 0.42));
+    core.addColorStop(0.34, rgba(mixRgb(cMain, [255, 255, 255], 0.25), solid ? 0.26 : 0.16));
     core.addColorStop(1, rgba(cMain, 0));
-    t.fillStyle = core;
-    t.beginPath(); t.arc(C, C, U * 0.62, 0, Math.PI * 2); t.fill();
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.arc(cx, cy, R * 0.95, 0, TAU); ctx.fill();
 
+    // 2) 旋臂丝线（三维螺旋线，逐段按深度淡出）
     for (let arm = 0; arm < 3; arm++) {
       const lineCol = arm === 0 ? cMain : (arm === 1 ? cAlt : cThird);
       for (let line = 0; line < 2; line++) {
-        t.beginPath();
-        for (let sIdx = 0; sIdx <= 40; sIdx++) {
-          const r = 0.12 + (sIdx / 40) * 0.86;
-          const ang = arm * (Math.PI * 2 / 3) + r * 2.9 + (line ? 0.15 : -0.08);
-          const px3 = Math.cos(ang) * r, pz3 = Math.sin(ang) * r;
-          const y1 = -pz3 * sinX;
-          const z1 = pz3 * cosX;
-          const k = f0 / (f0 - z1 * 0.9);
-          const sx = C + px3 * k * U, sy = C - y1 * k * U;
-          if (sIdx === 0) t.moveTo(sx, sy); else t.lineTo(sx, sy);
+        let px = 0, py = 0, pz = 0, has = false;
+        for (let k = 0; k <= 44; k++) {
+          const rr = 0.10 + (k / 44) * 0.98;
+          const ang = arm * (TAU / 3) + rr * 3.35 + (line ? 0.13 : -0.07) + spinT * 0.045;
+          const y = (line ? 0.018 : -0.012) + Math.sin(rr * 7.5 + arm * 2.1) * 0.04 * rr;
+          const rp = rotate([Math.cos(ang) * rr, y, Math.sin(ang) * rr], aX, ay);
+          const sp = projectU(rp, cx, cy, R, FOCAL);
+          if (has) {
+            const dk = clamp(((rp[2] + pz) / 2 + 1.0) / 2.0, 0, 1);
+            ctx.strokeStyle = rgba(lineCol, (solid ? 0.09 : 0.07) + (solid ? 0.17 : 0.25) * dk);
+            ctx.lineWidth = 0.85 + 0.65 * dk;
+            ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(sp[0], sp[1]); ctx.stroke();
+          }
+          px = sp[0]; py = sp[1]; pz = rp[2]; has = true;
         }
-        t.strokeStyle = rgba(lineCol, solid ? (line ? 0.10 : 0.2) : (line ? 0.16 : 0.36));
-        t.lineWidth = line ? 1 : 1.2;
-        t.stroke();
       }
     }
 
+    // 3) 粒子：逐点旋转 + 透视投影 + 按 z 排序（远 → 近）
+    const list = [];
     for (let i = 0; i < nebulaParts.length; i++) {
       const p = nebulaParts[i];
-      if (!p.star) continue;
-      const y1 = p.y * cosX - p.z * sinX;
-      const z1 = p.y * sinX + p.z * cosX;
-      const k = f0 / (f0 - z1 * 0.9);
-      const sx = C + p.x * k * U, sy = C - y1 * k * U;
-      const a = p.a * (0.45 + 0.55 * clamp((z1 + 1) / 2, 0, 1));
-      t.fillStyle = rgba(p.t < 0.5 ? cAlt : cMain, a);
-      t.beginPath(); t.arc(sx, sy, Math.max(1, p.size * U * 0.55), 0, Math.PI * 2); t.fill();
-      if (p.a > 0.72) {
-        t.fillStyle = "rgba(255,255,255," + (a * 0.9).toFixed(3) + ")";
-        t.beginPath(); t.arc(sx, sy, Math.max(0.8, p.size * U * 0.26), 0, Math.PI * 2); t.fill();
+      const sw = reduceMotion ? 0 : -spinT * p.spin * 0.22;   // 差速自转，星系像在缓慢流动
+      const rp = rotate([p.x, p.y, p.z], aX, ay + sw);
+      const k = FOCAL / (FOCAL - rp[2]);
+      list.push({ p: p, x: cx + rp[0] * R * k, y: cy - rp[1] * R * k, z: rp[2], k: k });
+    }
+    list.sort((u, v) => u.z - v.z);
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i], p = it.p;
+      const depth = clamp((it.z + 1.05) / 2.1, 0, 1);
+      if (p.star) {
+        const rr = Math.max(0.7, p.size * R * it.k * 0.9);
+        const a = p.a * (0.26 + 0.62 * depth);
+        ctx.globalAlpha = baseA;
+        ctx.fillStyle = rgba(p.t < 0.5 ? cAlt : cMain, a * 0.9);
+        ctx.beginPath(); ctx.arc(it.x, it.y, rr, 0, TAU); ctx.fill();
+        if (p.a > 0.72) {
+          ctx.fillStyle = "rgba(255,255,255," + (a * 0.9).toFixed(3) + ")";
+          ctx.beginPath(); ctx.arc(it.x, it.y, rr * 0.42, 0, TAU); ctx.fill();
+        }
+        continue;
       }
+      let col;
+      if (p.arm >= 0) {
+        const base = p.arm === 0 ? cMain : (p.arm === 1 ? cAlt : cThird);
+        col = mixRgb(base, [255, 255, 255], 0.18 + p.t * 0.24);
+      } else {
+        const tt = clamp(p.r * 0.78 + p.t * 0.22, 0, 0.98);
+        col = tt < 0.5 ? mixRgb(cMain, cAlt, tt / 0.5) : mixRgb(cAlt, cThird, (tt - 0.5) / 0.5);
+        col = mixRgb(col, [255, 255, 255], 0.28 + (p.t > 0.8 ? 0.22 : 0));
+      }
+      const size = p.size * R * it.k * 3.1;
+      const a = clamp(p.a * (0.26 + 0.60 * depth) * (solid ? 0.98 : 0.80), 0, 1);
+      ctx.globalAlpha = baseA * a;
+      ctx.drawImage(glowSprite(quantRgb(col)), it.x - size / 2, it.y - size / 2, size, size);
     }
+    ctx.globalAlpha = baseA;
 
-    nebTexCache.set(key, tex);
-    return tex;
-  }
-
-  function drawNebula(cx, cy, R, ax, ay, cMain, cAlt, cThird, solid) {
-    const pkey = (body.dataset.theme || "iris") + (state.overdrive ? "-od" : "");
-    const tex = getNebulaTexture(cMain, cAlt, cThird, solid, pkey);
-    const spinT = reduceMotion ? 0 : state.t;
-    const size = R * 2 * NEB_HALF;
-    const rot = ay * 0.9;
-    const squash = clamp(1 + (ax + 0.19) * 0.5 + Math.sin(spinT * 0.8) * 0.015, 0.76, 1.12);
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(rot);
-    ctx.scale(1, squash);
-    ctx.drawImage(tex, -size / 2, -size / 2, size, size);
-    ctx.restore();
-    // 站点：按纹理同一套仿射变换落在星云平面上
-    const step = 0.9 * MODELS.nebula.turnRad;
+    // 4) 站点：星系盘上的 5 个点（与粒子同一套三维旋转）
+    const turnRad = MODELS.nebula.turnRad;
     for (let i = 0; i < TOTAL_PAGES; i++) {
-      const ang = NEB_A + i * step + rot;
-      const rr = NEB_ST_R[i] * R;
-      stationPts[i] = { x: cx + Math.cos(ang) * rr, y: cy + Math.sin(ang) * rr * squash, d: 0.7 };
+      const phi = STATION_FOCUS + i * turnRad;
+      const rr = NEB_ST_R[i];
+      const rp = rotate([rr * Math.sin(phi), NEB_ST_H[i], rr * Math.cos(phi)], aX, ay);
+      const sp = projectU(rp, cx, cy, R, FOCAL);
+      stationPts[i] = { x: sp[0], y: sp[1], d: clamp(rp[2] / 0.9, -1, 1) };
     }
   }
 
-  // ---------- 模型 5：螺旋（双螺旋链 + 碱基对横档） ----------
+  // ---------- 模型 4：螺旋（双螺旋链 + 碱基对横档） ----------
   const HX_R = 0.50, HX_H = 1.12;
   const HX_K = 1.5 * TAU / (2 * HX_H);
   const HX_Y0 = -0.60;
@@ -1271,7 +946,7 @@
     }
   }
 
-  // ---------- 模型 6：星环（渐变环面） ----------
+  // ---------- 模型 5：星环（渐变环面） ----------
   const TR_R = 0.72, TR_r = 0.30, TR_TILT = 0.62, TR_NU = 28, TR_NV = 10;
   function drawTorus(cx, cy, S, ax, ay, cMain, cAlt, cThird, solid) {
     const tax = ax + TR_TILT;
@@ -1357,6 +1032,7 @@
     const first = state.uiPage === -1;
     state.uiPage = idx;
     if (!first) state.curveBorn = performance.now();
+    pageEls.forEach((el, i) => el.classList.toggle("is-live", i === idx));
     if (pageNumEl) pageNumEl.textContent = String(idx + 1).padStart(2, "0");
     navLinks.forEach((b) => b.classList.toggle("active", Number(b.dataset.page) === idx));
     pagerItems.forEach((b) => b.classList.toggle("active", Number(b.dataset.page) === idx));
@@ -1419,17 +1095,20 @@
       const isAct = i === active;
       const front = clamp((s.d + 0.75) / 1.5, 0, 1);
       if (!isAct && s.d < -0.55) continue; // 背面站点隐藏
-      const vis = isAct ? 1 : 0.28 + 0.52 * front;
+      const hl = isAct ? f.pageFade : 1;   // 激活高亮随页面转场淡出（换站点时不突兀）
+      const vis = isAct ? 0.3 + 0.7 * hl : 0.28 + 0.52 * front;
       const col = mixRgb(f.cMain, f.cThird, i / (TOTAL_PAGES - 1));
       ctx.save();
-      ctx.globalAlpha = f.alpha;
+      ctx.globalAlpha = f.stAlpha;
       if (isAct) {
+        ctx.globalAlpha = f.stAlpha * hl;
         const halo = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 28);
         halo.addColorStop(0, rgba(f.cMain, 0.30));
         halo.addColorStop(0.5, rgba(f.cAlt, 0.12));
         halo.addColorStop(1, rgba(f.cAlt, 0));
         ctx.fillStyle = halo;
         ctx.beginPath(); ctx.arc(s.x, s.y, 28, 0, TAU); ctx.fill();
+        ctx.globalAlpha = f.stAlpha;
       }
       // 圆点
       ctx.fillStyle = rgba(col, 0.92 * vis);
@@ -1437,6 +1116,7 @@
       ctx.fillStyle = "rgba(255,255,255," + (0.94 * vis).toFixed(3) + ")";
       ctx.beginPath(); ctx.arc(s.x, s.y, isAct ? 1.6 : 0.9, 0, TAU); ctx.fill();
       if (isAct) {
+        ctx.globalAlpha = f.stAlpha * hl;
         const pr = 10.5 + Math.sin(f.t * 2.2) * 0.9;
         const g = ctx.createLinearGradient(s.x - pr, s.y - pr, s.x + pr, s.y + pr);
         g.addColorStop(0, rgba(f.cMain, 0.92));
@@ -1446,6 +1126,7 @@
         ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, TAU); ctx.stroke();
         ctx.strokeStyle = rgba(f.cAlt, 0.24); ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(s.x, s.y, pr + 5, 0, TAU); ctx.stroke();
+        ctx.globalAlpha = f.stAlpha;
       }
       // 编号
       const dx = s.x - f.cx, dy = s.y - f.cy;
@@ -1457,65 +1138,152 @@
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.lineJoin = "round";
       ctx.lineWidth = 3.2;
-      ctx.strokeStyle = "rgba(255,255,255," + (0.86 * (isAct ? 1 : 0.5 + 0.5 * front)).toFixed(3) + ")";
+      ctx.strokeStyle = "rgba(255,255,255," + (0.86 * (isAct ? hl : 0.5 + 0.5 * front)).toFixed(3) + ")";
       ctx.strokeText(label, lx, ly);
-      ctx.fillStyle = rgba(isAct ? mixRgb(col, ink, 0.35) : ink, isAct ? 0.92 : 0.34 + 0.4 * front);
+      ctx.fillStyle = rgba(isAct ? mixRgb(col, ink, 0.35) : ink, isAct ? 0.92 * hl : 0.34 + 0.4 * front);
       ctx.fillText(label, lx, ly);
       ctx.restore();
     }
   }
 
-  // ---------- 站点 → 文字的渐变曲线 ----------
+  // ---------- 站点 → 文字的渐变丝线（绸带 + 流动光点 + 随速度弯曲） ----------
   function drawConnector(f) {
     if (f.grow <= 0.004) return;
     const turn = clamp(f.turn, 0, TOTAL_PAGES - 1);
-    const i0 = Math.floor(Math.min(turn, TOTAL_PAGES - 1 - 1e-6));
-    const fr = turn - i0;
-    const i1 = Math.min(i0 + 1, TOTAL_PAGES - 1);
-    const w = fr * fr * (3 - 2 * fr);
-    const s0 = stationPts[i0], s1 = stationPts[i1];
-    if (!s0 || !s1) return;
-    const sx = lerp(s0.x, s1.x, w), sy = lerp(s0.y, s1.y, w);
-    const a0 = anchorAt(i0, turn, f.reveal), a1 = anchorAt(i1, turn, f.reveal);
-    const ax = lerp(a0.x, a1.x, w), ay = lerp(a0.y, a1.y, w);
+    // 丝线始终从“当前激活站点”出发、连到“当前页文字”；翻页途中（两页交界）整体淡出再淡入
+    const act = clampPage(Math.round(turn));
+    const st = stationPts[act];
+    if (!st) return;
+    const sx = st.x, sy = st.y;
+    const an = anchorAt(act, turn, f.reveal);
+    const ax = an.x, ay = an.y;
     const dx = ax - sx, dy = ay - sy;
-    if (Math.hypot(dx, dy) < 6) return;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 6) return;
+    const mob = isMobile();
     let c1x, c1y, c2x, c2y;
-    if (isMobile()) {
-      c1x = sx; c1y = sy + dy * 0.5;
-      c2x = ax; c2y = ay - dy * 0.5;
+    const L = Math.min(dist * 0.52, mob ? 120 : 230);
+    if (mob) {
+      c1x = sx + state.curveBow * 0.5; c1y = sy + dy * 0.46;
+      c2x = ax - state.curveBow * 0.35; c2y = ay - dy * 0.44;
     } else {
-      c1x = sx + dx * 0.42; c1y = sy;
-      c2x = ax - dx * 0.42; c2y = ay;
+      // 起点沿“模型中心 → 站点”的径向出射，再弯向文字；终点从下方微微上扬切入
+      const rl = Math.hypot(sx - f.cx, sy - f.cy) || 1;
+      const rx = (sx - f.cx) / rl, ry = (sy - f.cy) / rl;
+      const ux = dx / dist, uy = dy / dist;
+      let tx0 = rx * 0.55 + ux * 0.45, ty0 = ry * 0.55 + uy * 0.45;
+      const tl = Math.hypot(tx0, ty0) || 1;
+      tx0 /= tl; ty0 /= tl;
+      c1x = sx + tx0 * L * 0.85; c1y = sy + ty0 * L * 0.85;
+      c2x = ax - L * 0.60; c2y = ay + Math.min(44, dist * 0.24);
     }
+    // 弹性弯曲：把控制点沿弦的法向推开，整条曲线像弓一样平滑弯过去（而不是把采样点硬推）
+    const bow = state.curveBow * (mob ? 0.45 : 1);
+    const perpX = -dy / dist, perpY = dx / dist;
+    c1x += perpX * bow; c1y += perpY * bow;
+    c2x += perpX * bow * 0.8; c2y += perpY * bow * 0.8;
+
     const grow = clamp(f.grow, 0.02, 1);
-    const steps = Math.max(2, Math.ceil(30 * grow));
+    const N = mob ? 28 : 46;
     const pts = [];
-    for (let k = 0; k <= steps; k++) {
-      const tt = (k / steps) * grow;
-      const u = 1 - tt;
+    for (let k = 0; k <= N; k++) {
+      const u = (k / N) * grow, v = 1 - u;
       pts.push([
-        u * u * u * sx + 3 * u * u * tt * c1x + 3 * u * tt * tt * c2x + tt * tt * tt * ax,
-        u * u * u * sy + 3 * u * u * tt * c1y + 3 * u * tt * tt * c2y + tt * tt * tt * ay
+        v * v * v * sx + 3 * v * v * u * c1x + 3 * v * u * u * c2x + u * u * u * ax,
+        v * v * v * sy + 3 * v * v * u * c1y + 3 * v * u * u * c2y + u * u * u * ay,
+        u
       ]);
     }
-    const grad = ctx.createLinearGradient(sx, sy, ax, ay);
-    grad.addColorStop(0, rgba(f.cMain, 0.92));
-    grad.addColorStop(0.55, rgba(f.cAlt, 0.92));
+    // 先按未扰动的基准曲线求法向，再叠加一层很轻的呼吸波纹（待机时像丝线在空气里微动）
+    const normals = [];
+    for (let k = 0; k <= N; k++) {
+      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(N, k + 1)];
+      let nx = -(b[1] - a[1]), ny = b[0] - a[0];
+      const nl = Math.hypot(nx, ny) || 1;
+      normals.push([nx / nl, ny / nl]);
+    }
+    const idle = reduceMotion ? 0 : Math.sin(f.t * 0.85) * 1.5 + Math.sin(f.t * 1.9 + 1.1) * 0.7 + Math.abs(bow) * 0.03;
+    for (let k = 0; k <= N; k++) {
+      const u = pts[k][2];
+      const un = clamp(u / grow, 0, 1);
+      const env = Math.pow(Math.sin(Math.PI * un), 1.15);
+      const wob = env * (idle + Math.sin(Math.PI * 2 * u + f.t * 0.7) * 1.1);
+      pts[k][0] += normals[k][0] * wob;
+      pts[k][1] += normals[k][1] * wob;
+    }
+    const line = pts.map((q) => [q[0], q[1]]);
+    const grad = ctx.createLinearGradient(line[0][0], line[0][1], line[N][0], line[N][1]);
+    grad.addColorStop(0, rgba(mixRgb(f.cMain, f.cAlt, 0.2), 0.92));
+    grad.addColorStop(0.48, rgba(f.cAlt, 0.95));
     grad.addColorStop(1, rgba(f.cThird, 0.92));
+
     ctx.save();
     ctx.globalAlpha = f.alpha;
     ctx.lineCap = "round"; ctx.lineJoin = "round";
-    tracePath(pts); ctx.strokeStyle = rgba(f.cAlt, 0.09); ctx.lineWidth = 7; ctx.stroke();
-    tracePath(pts); ctx.strokeStyle = grad; ctx.lineWidth = 1.7; ctx.stroke();
-    if (grow > 0.9) {
-      // 文字侧端口
-      ctx.fillStyle = rgba(f.cAlt, 0.95);
-      ctx.beginPath(); ctx.arc(ax, ay, 3.2, 0, TAU); ctx.fill();
-      ctx.strokeStyle = rgba(f.cThird, 0.9); ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(ax, ay, 6.5, 0, TAU); ctx.stroke();
-      const pr = 9 + 2.5 * Math.sin(f.t * 2.6);
-      ctx.strokeStyle = rgba(f.cThird, 0.28); ctx.lineWidth = 1;
+
+    // 柔光底
+    tracePath(line);
+    ctx.strokeStyle = rgba(f.cAlt, 0.055); ctx.lineWidth = 13; ctx.stroke();
+    ctx.strokeStyle = rgba(f.cAlt, 0.07); ctx.lineWidth = 5.5; ctx.stroke();
+
+    // 渐变绸带：两端收细，中段饱满
+    const left = [], right = [];
+    for (let k = 0; k <= N; k++) {
+      const u = pts[k][2];
+      const un = clamp(u / grow, 0, 1);
+      const prof = Math.pow(Math.sin(Math.PI * un), 0.72);
+      const tailIn = Math.min(1, 0.40 + un / 0.07);
+      const tailOut = Math.min(1, 0.30 + (1 - un) / 0.06);
+      const hw = (0.35 + 1.55 * prof) * tailIn * tailOut;
+      left.push([pts[k][0] + normals[k][0] * hw, pts[k][1] + normals[k][1] * hw]);
+      right.push([pts[k][0] - normals[k][0] * hw, pts[k][1] - normals[k][1] * hw]);
+    }
+    ctx.beginPath();
+    for (let k = 0; k <= N; k++) k ? ctx.lineTo(left[k][0], left[k][1]) : ctx.moveTo(left[0][0], left[0][1]);
+    for (let k = N; k >= 0; k--) ctx.lineTo(right[k][0], right[k][1]);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    // 中心高光丝线
+    tracePath(line);
+    ctx.strokeStyle = "rgba(255,255,255,0.42)";
+    ctx.lineWidth = 0.85;
+    ctx.stroke();
+
+    // 沿线流动的光点
+    if (grow > 0.22) {
+      for (let k = 0; k < 3; k++) {
+        const u = ((f.t * 0.16 + k / 3) % 1) * grow;
+        if (u <= 0.04 || u >= grow - 0.03) continue;
+        const fi = (u / grow) * N;
+        const k0 = Math.floor(fi), k1 = Math.min(N, k0 + 1), kf = fi - k0;
+        const bx = lerp(pts[k0][0], pts[k1][0], kf), by = lerp(pts[k0][1], pts[k1][1], kf);
+        const fade = Math.pow(Math.sin(Math.PI * (u / grow)), 0.5);
+        const halo = ctx.createRadialGradient(bx, by, 0, bx, by, 10);
+        halo.addColorStop(0, rgba(mixRgb(f.cAlt, [255, 255, 255], 0.55), 0.55 * fade));
+        halo.addColorStop(1, rgba(f.cAlt, 0));
+        ctx.fillStyle = halo;
+        ctx.beginPath(); ctx.arc(bx, by, 10, 0, TAU); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255," + (0.92 * fade).toFixed(3) + ")";
+        ctx.beginPath(); ctx.arc(bx, by, 1.9, 0, TAU); ctx.fill();
+      }
+    }
+
+    // 文字侧端口：柔光 + 实心点 + 呼吸环
+    if (grow > 0.86) {
+      const pa = clamp((grow - 0.86) / 0.14, 0, 1);
+      const halo = ctx.createRadialGradient(ax, ay, 0, ax, ay, 17);
+      halo.addColorStop(0, rgba(f.cAlt, 0.24 * pa));
+      halo.addColorStop(0.5, rgba(f.cThird, 0.10 * pa));
+      halo.addColorStop(1, rgba(f.cThird, 0));
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(ax, ay, 17, 0, TAU); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255," + (0.96 * pa).toFixed(3) + ")";
+      ctx.beginPath(); ctx.arc(ax, ay, 3.0 * pa, 0, TAU); ctx.fill();
+      ctx.strokeStyle = rgba(f.cThird, 0.85 * pa); ctx.lineWidth = 1.25;
+      ctx.beginPath(); ctx.arc(ax, ay, 6.4, 0, TAU); ctx.stroke();
+      const pr = 10 + 2.4 * Math.sin(f.t * 2.4);
+      ctx.strokeStyle = rgba(f.cThird, 0.25 * pa); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(ax, ay, pr, 0, TAU); ctx.stroke();
     }
     ctx.restore();
@@ -1709,6 +1477,12 @@
     state.pitchUser += (state.pitchUserTarget - state.pitchUser) * 0.1;
 
     const turn = state.turn;
+    // 翻页速度 → 连线弯曲：拖动 / 甩动时丝线被“带弯”，停下后弹回
+    const turnDelta = turn - state.prevTurn;
+    state.prevTurn = turn;
+    state.turnSm += (turnDelta - state.turnSm) * 0.16;
+    const bowTarget = reduceMotion ? 0 : clamp(-state.turnSm * 1200, -34, 34);
+    state.curveBow += (bowTarget - state.curveBow) * (reduceMotion ? 1 : 0.085);
     setUIPage(clampPage(Math.round(state.dragging ? turn : state.target)));
 
     // 页面内容转场
@@ -1767,10 +1541,9 @@
     const modelKey = state.model;
     const turnRad = MODELS[modelKey].turnRad;
     const spinT = reduceMotion ? 0 : t;
-    const swayAmp = modelKey === "ironman" ? 0.035 : (modelKey === "nebula" ? 0.06 : 0.09);
+    const swayAmp = modelKey === "nebula" ? 0.06 : 0.09;
     const sway = Math.sin(spinT * 0.42 + 0.6) * swayAmp;
-    const pitchMul = modelKey === "ironman" ? 0.7 : 1;
-    const ax = (keyPitch + state.pitchUser) * pitchMul + state.py * 0.12 + bob;
+    const ax = keyPitch + state.pitchUser + state.py * 0.12 + bob;
     // 向左拖动 → 翻页进度 +1，同时模型按 turnRad 旋转；入场时额外旋转并减速归位
     const introSpin = (1 - spinE) * MODELS[modelKey].introSpin * TAU;
     const ay = -turn * turnRad + state.px * 0.14 + sway + introSpin;
@@ -1792,6 +1565,29 @@
       ctx.fill();
     }
 
+    // 舞台柔光：模型背后的主题色光晕（缓慢呼吸）+ 地面柔影，让模型“浮”在空间里
+    {
+      const breathe = 0.5 + 0.5 * Math.sin(t * 0.7);
+      const hr = mScale * 2.5;
+      const hg = ctx.createRadialGradient(cx, cy + mScale * 0.08, mScale * 0.15, cx, cy, hr);
+      hg.addColorStop(0, rgba(cAlt, (0.11 + 0.035 * breathe) * glideK));
+      hg.addColorStop(0.42, rgba(cMain, (0.06 + 0.02 * breathe) * glideK));
+      hg.addColorStop(1, rgba(cMain, 0));
+      ctx.fillStyle = hg;
+      ctx.beginPath(); ctx.arc(cx, cy, hr, 0, TAU); ctx.fill();
+
+      const shR = mScale * 1.35;
+      ctx.save();
+      ctx.translate(cx, cy + mScale * 1.46);
+      ctx.scale(1, 0.20);
+      const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, shR);
+      sg.addColorStop(0, rgba(cAlt, (modelKey === "nebula" ? 0.05 : 0.10) * glideK));
+      sg.addColorStop(1, rgba(cAlt, 0));
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(0, 0, shR, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+
     // 入场时的聚光光晕
     if (glideK < 1 && appearK > 0) {
       const glow = (1 - glideK) * appearK;
@@ -1807,12 +1603,10 @@
     stationPts = [];
     ctx.save();
     ctx.globalAlpha = modelAlpha;
-    if (modelKey === "ironman") {
-      drawIronman(cx, cy, mScale, ax, ay, cMain, cAlt, cThird, state.solid);
-    } else if (modelKey === "earth") {
+    if (modelKey === "earth") {
       drawEarth(cx, cy, mScale * 1.02, ax, ay, cMain, cAlt, cThird, state.solid);
     } else if (modelKey === "nebula") {
-      drawNebula(cx, cy, mScale, ax, ay, cMain, cAlt, cThird, state.solid);
+      drawNebula(cx, cy, mScale * 1.12, ax, ay, cMain, cAlt, cThird, state.solid);
     } else if (modelKey === "helix") {
       drawHelix(cx, cy, mScale, ax, ay, cMain, cAlt, cThird, state.solid);
     } else if (modelKey === "torus") {
@@ -1828,10 +1622,13 @@
       if (state.dragging) grow = 1;
       else grow = Math.min(connReveal, easeOutCubic(clamp((now - state.curveBorn) / 420, 0, 1)));
     }
+    // 翻页到两页交界处时，文字、站点、丝线一起淡出（丝线换到新站点时不会突兀跳变）
+    const pageFade = clamp(1 - Math.abs(turn - Math.round(turn)) * 2.3, 0, 1);
     const frame = {
       turn: turn, cx: cx, cy: cy, t: t,
       cMain: cMain, cAlt: cAlt, cThird: cThird,
-      alpha: modelAlpha, od: od, reveal: reveal, grow: grow
+      alpha: modelAlpha * pageFade, stAlpha: modelAlpha, pageFade: pageFade,
+      od: od, reveal: reveal, grow: grow
     };
     drawConnector(frame);
     drawStations(frame);
