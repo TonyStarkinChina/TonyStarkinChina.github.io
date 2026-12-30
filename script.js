@@ -112,7 +112,7 @@
       if (e.isIntersecting) { e.target.classList.add("in"); observer.unobserve(e.target); }
     });
   }, { threshold: 0.12 });
-  document.querySelectorAll(".bento-card, .work-card, .contact-box, .stack-item").forEach((el) => {
+  document.querySelectorAll(".work-item, .stack-item").forEach((el) => {
     el.classList.add("reveal");
     observer.observe(el);
   });
@@ -159,9 +159,14 @@
       btn.addEventListener("click", () => {
         filtersEl.querySelectorAll(".filter").forEach((x) => x.classList.toggle("active", x === btn));
         const key = btn.dataset.lang;
-        worksGrid.querySelectorAll(".work-card").forEach((card) => {
-          card.classList.toggle("hidden", key !== "all" && card.dataset.lang !== key);
+        let visible = 0;
+        worksGrid.querySelectorAll(".work-item").forEach((card) => {
+          const show = key === "all" || card.dataset.lang === key;
+          card.classList.toggle("hidden", !show);
+          if (show) visible++;
         });
+        const empty = document.getElementById("empty-state");
+        if (empty) empty.hidden = visible > 0;
       });
     });
   }
@@ -170,24 +175,43 @@
     worksGrid.innerHTML = "";
     repos.forEach((r, i) => {
       const lang = r.language || "Other";
-      const color = LANG_COLORS[lang] || LANG_COLORS.Other;
-      const card = document.createElement("article");
-      card.className = "work-card";
-      card.dataset.lang = lang;
-      card.innerHTML =
-        '<div class="work-top">' +
-          '<span class="work-icon">REPO ' + String(i + 1).padStart(2, "0") + '</span>' +
-          '<span class="work-stars">' + (r.stargazers_count || 0) + ' STARS</span>' +
-        '</div>' +
-        '<h3>' + esc(r.name) + '</h3>' +
-        '<p class="work-desc">' + esc(r.description || "暂无项目描述 · 可在 GitHub 仓库中补充 README") + '</p>' +
-        '<div class="work-foot">' +
-          '<span><i class="lang-dot" style="background:' + color + '"></i>' + esc(lang) + '</span>' +
-          '<a class="work-link" href="' + esc(r.html_url) + '" target="_blank" rel="noopener">查看源码 ↗</a>' +
-        '</div>';
-      worksGrid.appendChild(card);
-      observer.observe(card);
+      const desc = r.description || "在 GitHub 仓库中补充说明";
+      const stars = r.stargazers_count || 0;
+      const item = document.createElement("article");
+      item.dataset.lang = lang;
+      if (i === 0) {
+        item.className = "work-item work-feature";
+        item.innerHTML =
+          '<div class="work-feature-main">' +
+            '<div class="work-feature-top"><span class="work-index">01</span><span>精选仓库</span></div>' +
+            '<h3>' + esc(r.name) + '</h3>' +
+            '<p>' + esc(desc) + '</p>' +
+          '</div>' +
+          '<div class="work-feature-side">' +
+            '<span class="work-meta">' + esc(lang) + ' · ' + stars + ' stars</span>' +
+            '<a class="btn btn-ghost" href="' + esc(r.html_url) + '" target="_blank" rel="noopener">查看源码 ↗</a>' +
+          '</div>';
+      } else {
+        item.className = "work-item work-row";
+        item.innerHTML =
+          '<a class="work-row-link" style="display:contents" href="' + esc(r.html_url) + '" target="_blank" rel="noopener">' +
+            '<span class="work-index">' + String(i + 1).padStart(2, "0") + '</span>' +
+            '<span class="work-row-main"><strong class="work-row-title">' + esc(r.name) + '</strong>' +
+              '<span class="work-row-desc">' + esc(desc) + '</span></span>' +
+            '<span class="work-row-lang">' + esc(lang) + '</span>' +
+            '<span class="work-row-stars">' + stars + ' ★</span>' +
+            '<span class="work-row-arrow">↗</span>' +
+          '</a>';
+      }
+      worksGrid.appendChild(item);
+      observer.observe(item);
     });
+    const empty = document.createElement("p");
+    empty.id = "empty-state";
+    empty.className = "loading-line";
+    empty.textContent = "暂无该语言的项目";
+    empty.hidden = true;
+    worksGrid.appendChild(empty);
   }
 
   async function loadRepos() {
@@ -368,7 +392,7 @@
   }, { passive: true });
 
   window.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("a, button, input, textarea, .work-card, .bento-card")) return;
+    if (e.target.closest("a, button, input, textarea, .work-item")) return;
     state.dragging = true;
     state.moved = 0;
     state.downX = state.lastX = e.clientX;
@@ -383,9 +407,15 @@
     if (state.moved < 8) handleTap(e.clientX, e.clientY);
   });
 
+  const hudEls = Array.from(document.querySelectorAll(".hud"));
   window.addEventListener("scroll", () => {
     const max = Math.max(1, document.documentElement.scrollHeight - H);
     state.scroll = Math.min(1, window.scrollY / max);
+    // 3D 只属于首屏：滚出后淡出，避免图形压在正文排版上
+    const fade = Math.max(0, 1 - window.scrollY / Math.max(1, H * 0.8));
+    canvas.style.opacity = fade.toFixed(3);
+    canvas.style.pointerEvents = fade > 0.02 ? "auto" : "none";
+    hudEls.forEach((el) => { el.style.opacity = fade.toFixed(3); });
   }, { passive: true });
 
   document.addEventListener("visibilitychange", () => { state.visible = !document.hidden; });
@@ -419,8 +449,8 @@
 
   function getCenter() {
     return isMobile()
-      ? { x: W * 0.5, y: H * 0.135 }
-      : { x: W * 0.73, y: H * 0.38 };
+      ? { x: W * 0.5, y: 146 }
+      : { x: W * 0.75, y: H * 0.44 };
   }
 
   // 渲染循环
@@ -446,7 +476,7 @@
     const center = getCenter();
     const cx = center.x - state.px * 26;
     const cy = center.y - state.py * 18 + state.scroll * 40;
-    const baseScale = (isMobile() ? Math.min(W, H) * 0.125 : Math.min(W, H) * 0.215) * (1 - state.scroll * 0.12);
+    const baseScale = (isMobile() ? Math.min(W, H) * 0.11 : Math.min(W, H) * 0.215) * (1 - state.scroll * 0.12);
     const focal = 5.2;
     const ax = state.pitch + state.py * 0.14;
     const ay = state.yaw + state.px * 0.14;
