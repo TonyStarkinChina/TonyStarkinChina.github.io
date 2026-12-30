@@ -12,23 +12,23 @@
     "JavaScript", "TypeScript", "Python", "Node.js", "HTML / CSS",
     "Three.js", "React", "Git", "SQL", "Docker", "C / C++", "Linux"
   ];
-  // 三套主题对应的 3D 配色（与 styles.css 的 body[data-theme] 一致）
+  // 三套浅色渐变的 3D 配色（与 styles.css 的 body[data-theme] 一致）
   const THEMES = {
-    precision: {
-      core: [169, 201, 255], alt: [220, 232, 250],
-      accent: [169, 201, 255], overdrive: [255, 255, 255]
+    pearl: {
+      core: [79, 106, 235], alt: [168, 85, 247],
+      accent: [217, 70, 168], overdrive: [29, 29, 31]
     },
-    aurora: {
-      core: [110, 212, 255], alt: [184, 234, 255],
-      accent: [110, 212, 255], overdrive: [255, 224, 150]
+    iris: {
+      core: [14, 165, 233], alt: [99, 102, 241],
+      accent: [236, 72, 153], overdrive: [22, 35, 54]
     },
-    blueprint: {
-      core: [169, 204, 255], alt: [255, 107, 87],
-      accent: [255, 107, 87], overdrive: [255, 140, 100]
+    titanium: {
+      core: [158, 126, 86], alt: [122, 140, 166],
+      accent: [196, 160, 116], overdrive: [38, 35, 32]
     }
   };
   function palette() {
-    return THEMES[document.body.dataset.theme || "precision"] || THEMES.precision;
+    return THEMES[document.body.dataset.theme || "iris"] || THEMES.iris;
   }
   const FALLBACK_REPOS = [
     { name: "StarkIndustry", description: "代表代码项目占位：请替换为你想展示的项目简介", language: "JavaScript", stargazers_count: 0, html_url: "https://github.com/TonyStarkinChina", fork: false },
@@ -52,32 +52,32 @@
     if (bootFinished) return;
     bootFinished = true;
     boot.classList.add("done");
-    setTimeout(() => { boot.style.display = "none"; }, 650);
+    setTimeout(() => { boot.style.display = "none"; }, 320);
   }
   if (sessionStorage.getItem("tsc_boot_seen") === "1") {
     finishBoot();
   } else {
     let p = 0;
     const timer = setInterval(() => {
-      p = Math.min(100, p + 8 + Math.random() * 12);
+      p = Math.min(100, p + 14 + Math.random() * 16);
       bootFill.style.width = p + "%";
       if (p >= 100) {
         clearInterval(timer);
         sessionStorage.setItem("tsc_boot_seen", "1");
-        setTimeout(finishBoot, 180);
+        setTimeout(finishBoot, 120);
       }
-    }, 90);
+    }, 70);
     bootSkip.addEventListener("click", () => {
       sessionStorage.setItem("tsc_boot_seen", "1");
       finishBoot();
     });
-    setTimeout(finishBoot, 2200); // 兜底：绝不长时间挡住内容
+    setTimeout(finishBoot, 1500); // 兜底：绝不长时间挡住内容
   }
 
-  // ---------- 风格切换（精密 / 微光 / 蓝图）与渲染模式 ----------
+  // ---------- 风格切换（珍珠 / 虹彩 / 钛金）与渲染模式 ----------
   const themeBtns = Array.from(document.querySelectorAll(".theme-btn"));
   function applyTheme(name) {
-    const key = THEMES[name] ? name : "precision";
+    const key = THEMES[name] ? name : "iris";
     document.body.dataset.theme = key;
     themeBtns.forEach((b) => b.classList.toggle("active", b.dataset.theme === key));
     try { localStorage.setItem("tsc_theme", key); } catch (_) {}
@@ -319,14 +319,28 @@
     return [cx + p[0] * scale * k, cy + p[1] * scale * k, z];
   }
 
-  function drawWire(verts, edges, cx, cy, scale, focal, rgb, alphaMul, lineW) {
+  function mixRgb(a, b, t) {
+    return [
+      Math.round(a[0] + (b[0] - a[0]) * t),
+      Math.round(a[1] + (b[1] - a[1]) * t),
+      Math.round(a[2] + (b[2] - a[2]) * t)
+    ];
+  }
+
+  // 双色渐变线框：按边在画布中的高度插值，浅色背景上呈现细腻色相流动
+  function drawWire(verts, edges, cx, cy, scale, focal, rgb, alphaMul, lineW, rgb2) {
     const pts = verts.map((v) => project(v, cx, cy, scale, focal));
+    const ys = pts.map((p) => p[1]);
+    const minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
+    const span = Math.max(1, maxY - minY);
     edges.forEach(([i, j]) => {
       const a = pts[i], b = pts[j];
       const depth = ((a[2] + b[2]) / 2 + 2) / 4; // 0..1
-      const alpha = Math.max(0.06, Math.min(0.9, (0.12 + depth * 0.65) * alphaMul));
-      ctx.strokeStyle = "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + "," + alpha.toFixed(3) + ")";
-      ctx.lineWidth = lineW * (0.7 + depth * 0.7);
+      const alpha = Math.max(0.10, Math.min(0.92, (0.18 + depth * 0.62) * alphaMul));
+      const t = rgb2 ? Math.max(0, Math.min(1, ((a[1] + b[1]) / 2 - minY) / span)) : 0;
+      const col = rgb2 ? mixRgb(rgb, rgb2, t) : rgb;
+      ctx.strokeStyle = "rgba(" + col[0] + "," + col[1] + "," + col[2] + "," + alpha.toFixed(3) + ")";
+      ctx.lineWidth = lineW * (0.75 + depth * 0.6);
       ctx.beginPath();
       ctx.moveTo(a[0], a[1]);
       ctx.lineTo(b[0], b[1]);
@@ -405,8 +419,8 @@
 
   function getCenter() {
     return isMobile()
-      ? { x: W * 0.5, y: H * 0.26 }
-      : { x: W * 0.73, y: H * 0.36 };
+      ? { x: W * 0.5, y: H * 0.135 }
+      : { x: W * 0.73, y: H * 0.38 };
   }
 
   // 渲染循环
@@ -432,23 +446,24 @@
     const center = getCenter();
     const cx = center.x - state.px * 26;
     const cy = center.y - state.py * 18 + state.scroll * 40;
-    const baseScale = (isMobile() ? Math.min(W, H) * 0.17 : Math.min(W, H) * 0.20) * (1 - state.scroll * 0.12);
+    const baseScale = (isMobile() ? Math.min(W, H) * 0.125 : Math.min(W, H) * 0.215) * (1 - state.scroll * 0.12);
     const focal = 5.2;
     const ax = state.pitch + state.py * 0.14;
     const ay = state.yaw + state.px * 0.14;
     const P = palette();
     const cMain = state.overdrive ? P.overdrive : P.core;
-    const cAlt = state.overdrive ? P.accent : P.alt;
+    const cAlt = state.overdrive ? mixRgb(P.overdrive, [120, 122, 130], 0.45) : P.alt;
+    const cThird = state.overdrive ? P.overdrive : P.accent;
 
-    // 稀疏坐标点阵（取代泛光星点）
+    // 极淡坐标微粒：给白色画面一点空间深度
     stars.forEach((s) => {
       if (!reduceMotion) s.y -= s.s * 0.55;
       if (s.y < -2) { s.y = H + 2; s.x = Math.random() * W; }
-      ctx.fillStyle = "rgba(" + cMain[0] + "," + cMain[1] + "," + cMain[2] + "," + (s.a * 0.55).toFixed(2) + ")";
-      ctx.fillRect(s.x + state.px * -6, s.y + state.py * -6, s.r, s.r);
+      ctx.fillStyle = "rgba(" + cMain[0] + "," + cMain[1] + "," + cMain[2] + "," + (s.a * 0.28).toFixed(2) + ")";
+      ctx.beginPath(); ctx.arc(s.x + state.px * -6, s.y + state.py * -6, s.r * 0.9, 0, Math.PI * 2); ctx.fill();
     });
 
-    // 轨道环（3 个不同倾角 + 精密刻度）
+    // 轨道环（3 个不同倾角 + 细腻刻度）
     for (let r = 0; r < 3; r++) {
       const ringR = 1.55 + r * 0.32;
       const tilt = 0.45 + r * 0.5;
@@ -460,12 +475,11 @@
         pts.push(project(p, cx, cy, baseScale, focal));
       }
       const c = r === 1 ? cAlt : cMain;
-      ctx.strokeStyle = "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",0.18)";
+      ctx.strokeStyle = "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",0.22)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
       ctx.stroke();
-      // 每 6 格一个短刻度，偏向工程制图语言
       if (r === 0) {
         ctx.strokeStyle = "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",0.42)";
         for (let a = 0; a < 72; a += 6) {
@@ -474,8 +488,8 @@
           const len = Math.hypot(dx, dy) || 1;
           const nx = -dy / len, ny = dx / len;
           ctx.beginPath();
-          ctx.moveTo(p1[0] - nx * 5, p1[1] - ny * 5);
-          ctx.lineTo(p1[0] + nx * 5, p1[1] + ny * 5);
+          ctx.moveTo(p1[0] - nx * 4, p1[1] - ny * 4);
+          ctx.lineTo(p1[0] + nx * 4, p1[1] + ny * 4);
           ctx.stroke();
         }
       }
@@ -486,7 +500,7 @@
     const inner = OCT_V.map((v) => rotate(v, -ax * 1.4, -ay * 0.8));
 
     if (state.solid) {
-      // 实体结构视图：按深度排序的平面着色三角面 + 精准棱线
+      // 实体结构视图：渐变着色三角面（色相随位置与法线光感过渡）
       const faces = ICO_F.map((f) => {
         const a = outer[f[0]], b = outer[f[1]], c = outer[f[2]];
         const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -496,12 +510,15 @@
         return {
           pts: f.map((i) => project(outer[i], cx, cy, baseScale, focal)),
           z: (a[2] + b[2] + c[2]) / 3,
+          yNorm: (a[1] + b[1] + c[1]) / 3 / 2 + 0.5,
           light: Math.max(0, (n[0] * -0.4 + n[1] * 0.55 + n[2] * 0.72) / nl)
         };
       }).sort((a, b) => a.z - b.z);
       faces.forEach((f) => {
-        const lum = 0.10 + f.light * 0.38;
-        ctx.fillStyle = "rgba(" + cMain[0] + "," + cMain[1] + "," + cMain[2] + "," + lum.toFixed(3) + ")";
+        const base = mixRgb(cMain, cAlt, Math.max(0, Math.min(1, f.yNorm)));
+        const mix = 0.14 + f.light * 0.42;
+        const col = mixRgb([255, 255, 255], base, mix);
+        ctx.fillStyle = "rgba(" + col[0] + "," + col[1] + "," + col[2] + ",0.92)";
         ctx.beginPath();
         ctx.moveTo(f.pts[0][0], f.pts[0][1]);
         ctx.lineTo(f.pts[1][0], f.pts[1][1]);
@@ -511,8 +528,8 @@
       });
     }
 
-    drawWire(outer, ICO_E, cx, cy, baseScale, focal, cMain, state.solid ? 1.2 : 1.12, 1.15);
-    drawWire(inner, OCT_E, cx, cy, baseScale * 0.52, focal, cAlt, 0.75, 1);
+    drawWire(outer, ICO_E, cx, cy, baseScale, focal, cMain, state.solid ? 1.05 : 1.0, 1.35, cAlt);
+    drawWire(inner, OCT_E, cx, cy, baseScale * 0.52, focal, cThird, 0.72, 1.1, cMain);
 
     // 作品节点（最多 8 个，沿轨道分布）
     nodeScreen = [];
@@ -528,15 +545,17 @@
       p = rotate(p, 0.32 + ax * 0.5, ay * 0.6);
       const size = 0.11 + (i % 3) * 0.018;
       const cube = CUBE_V.map((v) => rotate([v[0] * size + p[0], v[1] * size + p[1], v[2] * size + p[2]], ax, ay + i));
-      const rgb = i % 4 === 0 ? cAlt : cMain;
+      const rgb = mixRgb(cMain, cThird, i / Math.max(1, count - 1));
       const depth = Math.max(0.25, Math.min(1, (p[2] + 3) / 6));
-      drawWire(cube, CUBE_E, cx, cy, baseScale, focal, rgb, 0.35 + depth * 0.65, 1.15);
+      drawWire(cube, CUBE_E, cx, cy, baseScale, focal, rgb, 0.45 + depth * 0.55, 1.3);
       const sp = project(p, cx, cy, baseScale, focal);
       nodeScreen.push({ x: sp[0], y: sp[1], r: 18, index: i, depth: depth });
 
-      // 节点中心亮点
-      ctx.fillStyle = "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + "," + (0.5 + depth * 0.5).toFixed(2) + ")";
-      ctx.beginPath(); ctx.arc(sp[0], sp[1], 2.2 + depth * 2, 0, Math.PI * 2); ctx.fill();
+      // 节点中心亮点（白心 + 渐变环）
+      ctx.fillStyle = "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + "," + (0.55 + depth * 0.45).toFixed(2) + ")";
+      ctx.beginPath(); ctx.arc(sp[0], sp[1], 2.6 + depth * 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.beginPath(); ctx.arc(sp[0], sp[1], 1.1 + depth * 0.8, 0, Math.PI * 2); ctx.fill();
     }
     nodeScreen.sort((a, b) => b.depth - a.depth);
     for (const n of nodeScreen) {
