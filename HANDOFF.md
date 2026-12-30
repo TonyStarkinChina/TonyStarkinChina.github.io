@@ -564,7 +564,7 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 
 ### 待办
 
-- [ ] 上线验证（提交后补）。
+- [x] 上线验证（2026-12-30 16:36）：提交 `ab5fa55 feat: 新增太阳系模型（太阳 + 五条行星轨道，每页一颗行星）` 已推送到 `main`。线上 `https://tonystarkinchina.github.io/` 核对：`index.html` 200，`data-model` 含 `solar`（共 6 个）；`script.js` 200 含 `drawSolar`×2、`SOL_TILT`×2、`solOrbitPoint`×3；无头实拍线上 `?model=solar` 正常渲染（0 报错，60 FPS）。
 - [ ] 用户确认：太阳系是否再大一点 / 行星配色是否合意；是否要默认模型改成太阳系。
 - [ ] 用户补充真实姓名 / 简介 / 城市 / 联系方式后替换占位文案。
 
