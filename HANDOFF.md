@@ -227,7 +227,8 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 - `node --check script.js` 通过。
 - 本机 Chrome 1440 / 768 / 390 三端渲染，**控制台 0 报错**；默认虹彩、珍珠、钛金、实体模式共 4 组截图目视审阅：首屏 3D 核心清晰、渐变层次通透、移动端 3D 与标题不再重叠。
 - GitHub 实时 API 正常（3 个公开仓库自动同步）。
-- 按用户要求推送到 `main` 并验证 GitHub Pages 上线（见本节末尾提交记录）。
+- 提交 `8a079d5`（改版）与 `4d37771`（将本地 `帮我规划 GitHub 动画主业运营.miora` 从公开仓库移除并加入 `.gitignore`，本地文件保留）已推送；Pages 最新构建 `built` / 工作流 success，线上 `https://tonystarkinchina.github.io/` 已核验包含 `ambience`、`data-theme="iris|pearl|titanium"` 与 `#fcfdff`。
+- 过程小插曲：两次连续推送触发 Pages 取消前一次部署，短暂返回 `status: errored`，约 30 秒后新构建完成恢复 `built`，属正常现象。
 - 仍沿用 `design-taste` 的浏览器度量/截图能力；其「禁渐变/禁阴影/禁圆角卡片」house rules 与本轮用户明确要求相反，其 FAIL 报告不作为验收标准。
 
 ### 待办
