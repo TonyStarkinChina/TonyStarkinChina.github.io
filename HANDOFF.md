@@ -354,4 +354,5 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 
 - [ ] 用户补充真实姓名 / 简介 / 城市 / 联系方式（目前仍是中性可核实文案）。
 - [ ] 用户确认最终主题与默认模型后，可删除其余主题/模型（当前默认：虹彩 + 几何）。
-- [ ] 如需上线验证：提交并推送后核对 Pages 构建与线上文件（`earth-data.js`、`model-switch`、`deck`）。
+- [x] 上线验证：已提交并推送（`8070bc2 feat: 三模型（几何/地球/星云）+ 旋转翻页 Deck 重构`），Pages 构建 `built`；线上 `https://tonystarkinchina.github.io/` 核对通过：`index.html` 含 `deck` / `model-switch` / `earth-data.js` / `data-model="geometry"`，`earth-data.js` 200（9388 B，含 `EARTH_GRID`），`script.js` 200（含 `MODELS` / `drawEarth` / `drawNebula`），无头实拍首屏为 Deck 01/05 + 进度环 + 三模型切换，GitHub 仓库数正常加载。
+- [ ] 回退提示：`backups/light-iris-v4/` 是阶段 8（线上回退版）的备份；阶段 9 本身尚无额外备份目录，如需回退阶段 9 可用 `git revert 8070bc2` 或 `git checkout e7d3996 -- index.html styles.css script.js README.md`（并移除 `earth-data.js`）。
