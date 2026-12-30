@@ -137,7 +137,9 @@
     reveal: 1,
     curveBorn: 0,
     // 连线弹性（翻页速度 → 弯曲）
-    prevTurn: 0, turnSm: 0, curveBow: 0
+    prevTurn: 0, turnSm: 0, curveBow: 0,
+    // 太阳系追踪：相机随激活行星反向旋转，让当前页行星停在左前方焦点
+    solarTrack: 0, solarSnap: true
   };
 
   // ---------- BOOT ----------
@@ -198,6 +200,7 @@
   function setModel(name) {
     const key = MODELS[name] ? name : "geometry";
     state.model = key;
+    if (key === "solar") state.solarSnap = true;
     state.modelBorn = performance.now();
     state.curveBorn = performance.now();
     body.dataset.model = key;
@@ -1026,26 +1029,63 @@
     }
   }
 
-  // ---------- 模型 6：太阳系（太阳 + 五条行星轨道，每页 = 一颗行星） ----------
-  const SOL_TILT = 0.40;                              // 黄道面倾角：俯视一点，轨道才看得出是椭圆
+  // ---------- 模型 6：太阳系（太阳 + 五颗行星的真实运动，每页 = 一颗行星） ----------
+  const SOL_TILT = 0.40;                               // 黄道面倾角：俯视一点，轨道才看得出是椭圆
   const SOL_SUN_R = 0.27;
-  const SOL_ORB = [0.58, 0.80, 1.02, 1.24, 1.50];     // 五条轨道半径
-  const SOL_INC = [0.07, -0.04, 0.025, -0.075, 0.05]; // 各轨道倾角（绕 x 轴）
-  const SOL_PR = [0.055, 0.072, 0.080, 0.062, 0.112]; // 行星半径（第 5 颗是带环的土星）
+  const SOL_ORB = [0.58, 0.80, 1.02, 1.24, 1.50];      // 五条轨道的半长轴
+  const SOL_INC = [0.07, -0.04, 0.025, -0.075, 0.05];  // 各轨道倾角（绕 x 轴）
+  const SOL_EC = [0.12, 0.02, 0.045, 0.085, 0.055];    // 偏心率：轨道是椭圆，太阳在焦点上
+  const SOL_PR = [0.055, 0.072, 0.080, 0.062, 0.112];  // 行星半径（第 5 颗是带环的土星）
+  const SOL_MASS = [0.05, 0.12, 0.14, 0.08, 0.30];     // 相对质量（仅用于太阳绕质心的轻微摆动）
+  const SOL_SPIN = [0.95, 0.45, 1.55, 1.05, 0.95];     // 行星自转角速度（t 单位）
   const SOL_WARM = [246, 178, 82], SOL_WARM_HI = [255, 246, 218], SOL_WARM_LO = [226, 122, 54];
+  // 公转周期（真实秒）：地球 32s，其余按开普勒第三定律 P ∝ r^1.5 推得（内圈快、外圈慢）
+  const SOL_PERIOD = SOL_ORB.map((r) => 32 * Math.pow(r / 1.02, 1.5));
+  // t 单位角速度：state.t 每帧 +0.008，60fps 下 1 秒 = 0.48 个 t 单位
+  const SOL_OMEGA = SOL_PERIOD.map((P) => TAU / (P * 0.48));
   const SOL_BELT = [];
   (function buildBelt() {
     let seed = 20261231;
     function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
     for (let i = 0; i < 84; i++) {
-      SOL_BELT.push({ r: 1.325 + rnd() * 0.10, a: rnd() * TAU, y: (rnd() - 0.5) * 0.05, s: 0.6 + rnd() * 0.8 });
+      const r = 1.325 + rnd() * 0.10;
+      SOL_BELT.push({
+        r: r, a: rnd() * TAU, y: (rnd() - 0.5) * 0.05, s: 0.6 + rnd() * 0.8,
+        w: SOL_OMEGA[2] * Math.pow(1.02 / r, 1.5)        // 小行星带也按开普勒定律绕转
+      });
     }
   })();
-  // 轨道上的点：先绕 x 轴倾斜 inc（各轨道不共面），再随模型整体旋转
-  function solOrbitPoint(r, ang, inc, aX, ay) {
+  // 太阳黑子 / 光斑 与 行星表面纹斑（固定种子，随自转经度移动）
+  const SOL_SPOTS = [], SOL_MARKS = [];
+  (function buildSolarMarks() {
+    let seed = 20270101;
+    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    for (let i = 0; i < 9; i++) {
+      SOL_SPOTS.push({ lat: (rnd() - 0.5) * 1.15, lon: rnd() * TAU, size: 0.055 + rnd() * 0.085, dark: i % 3 !== 0, a: 0.35 + rnd() * 0.35 });
+    }
+    for (let p = 0; p < TOTAL_PAGES; p++) {
+      const arr = [];
+      const n = p === 2 ? 5 : 3;
+      for (let k = 0; k < n; k++) {
+        arr.push({ lat: (rnd() - 0.5) * 1.15, lon: rnd() * TAU, size: (p === 2 ? 0.24 : 0.19) + rnd() * 0.18, light: rnd() > 0.5 });
+      }
+      SOL_MARKS.push(arr);
+    }
+  })();
+  // 开普勒轨道：返回轨道面坐标 (xo, zo)、向径、以及轨道面内的方位角 ang（x = r sin ang, z = r cos ang）
+  function solOrbit(i, T) {
+    const r = SOL_ORB[i], e = SOL_EC[i];
+    const M = STATION_FOCUS + i * MODELS.solar.turnRad - Math.PI / 2 + SOL_OMEGA[i] * T;
+    let E = M;
+    for (let k = 0; k < 3; k++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    const xo = r * (Math.cos(E) - e);                 // 太阳（焦点）在原点，椭圆中心在 (-r·e, 0)
+    const zo = -r * Math.sqrt(1 - e * e) * Math.sin(E);
+    return { E: E, xo: xo, zo: zo, ang: Math.atan2(xo, zo), rad: Math.hypot(xo, zo) };
+  }
+  // 轨道面坐标 → 按轨道倾角绕 x 轴抬起 → 随模型整体旋转
+  function solPoint(xo, yp, zo, inc, aX, ay) {
     const ci = Math.cos(inc), si = Math.sin(inc);
-    const z = r * Math.cos(ang);
-    return rotate([r * Math.sin(ang), -z * si, z * ci], aX, ay);
+    return rotate([xo, yp * ci - zo * si, yp * si + zo * ci], aX, ay);
   }
   function drawSolar(cx, cy, S, ax, ay, cMain, cAlt, cThird, solid) {
     const aX = ax + SOL_TILT;
@@ -1065,14 +1105,38 @@
     ];
     const ringCol = [cThird, cAlt, cMain, cThird, cAlt];
 
-    // 1) 轨道环（逐段按深度淡出，前后半圈有明暗差）
-    const SEG = 84;
+    // 0) 每颗行星的真实轨道位置（开普勒方程，时间驱动）+ 太阳绕质心的轻微摆动
+    //    trk：相机跟随当前页行星时，整个轨道系在轨道面内反向转过的角度
+    const trk = reduceMotion ? 0 : state.solarTrack;
+    const tc = Math.cos(trk), ts = Math.sin(trk);
+    const orbs = [];
     for (let i = 0; i < TOTAL_PAGES; i++) {
-      const r = SOL_ORB[i], inc = SOL_INC[i];
+      const o = solOrbit(i, spinT);
+      const xo = o.xo * tc + o.zo * ts;
+      const zo = -o.xo * ts + o.zo * tc;
+      orbs.push({ E: o.E, xo: xo, zo: zo, ang: o.ang + trk, rad: o.rad });
+    }
+    let baryX = 0, baryZ = 0;
+    for (let i = 0; i < TOTAL_PAGES; i++) {
+      baryX -= SOL_MASS[i] * orbs[i].xo;
+      baryZ -= SOL_MASS[i] * orbs[i].zo;
+    }
+    baryX *= 0.025; baryZ *= 0.025;
+    const sunRp = solPoint(baryX, 0, baryZ, 0, aX, ay);
+    const sunSp = P(sunRp);
+    const sunX = sunSp[0], sunY = sunSp[1];
+    const sunR = SOL_SUN_R * S * (FOCAL / (FOCAL - sunRp[2]));
+
+    // 1) 轨道环（真实椭圆，太阳位于焦点；逐段按深度淡出，前后半圈有明暗差）
+    const SEG = 96;
+    for (let i = 0; i < TOTAL_PAGES; i++) {
+      const r = SOL_ORB[i], e = SOL_EC[i], inc = SOL_INC[i];
+      const bq = r * Math.sqrt(1 - e * e);
       let px = 0, py = 0, pz = 0, has = false;
       for (let k = 0; k <= SEG; k++) {
-        const ang = (k / SEG) * TAU;
-        const rp = solOrbitPoint(r, ang, inc, aX, ay);
+        const E = (k / SEG) * TAU;
+        const ox = r * (Math.cos(E) - e), oz = -bq * Math.sin(E);
+        const rp = solPoint(ox * tc + oz * ts, 0, -ox * ts + oz * tc, inc, aX, ay);
         const sp = P(rp);
         if (has) {
           const dk = clamp(((rp[2] + pz) / 2 + r) / (2 * r), 0, 1);
@@ -1088,13 +1152,11 @@
     const items = [];
     let earthRp = null;
     for (let i = 0; i < TOTAL_PAGES; i++) {
-      const r = SOL_ORB[i], inc = SOL_INC[i];
-      // 行星在站点角附近缓慢摆动（像在轨道上轻轻来回），转到第 i 页时行星 i 停在左前方
-      const ang = STATION_FOCUS + i * MODELS.solar.turnRad + Math.sin(spinT * 0.5 + i * 1.25) * 0.10;
-      const rp = solOrbitPoint(r, ang, inc, aX, ay);
+      const o = orbs[i], inc = SOL_INC[i];
+      const rp = solPoint(o.xo, 0, o.zo, inc, aX, ay);
       const sp = P(rp);
-      stationPts[i] = { x: sp[0], y: sp[1], d: clamp(rp[2] / r, -1, 1) };
-      items.push({ type: "planet", x: sp[0], y: sp[1], z: rp[2], k: FOCAL / (FOCAL - rp[2]), r: SOL_PR[i], col: plCol[i] });
+      stationPts[i] = { x: sp[0], y: sp[1], d: clamp(rp[2] / o.rad, -1, 1) };
+      items.push({ type: "planet", i: i, x: sp[0], y: sp[1], z: rp[2], k: FOCAL / (FOCAL - rp[2]), r: SOL_PR[i], col: plCol[i] });
       if (i === 2) earthRp = rp;
       if (i === 4) {
         // 土星环：在行星本地坐标里绕 x 轴倾斜，再跟随整体旋转；按段拆开参与深度排序
@@ -1120,22 +1182,22 @@
         }
       }
     }
-    // 地球的卫星：绕地球缓慢公转
+    // 地球的卫星：绕地球公转（带一点轨道倾角）
     if (earthRp) {
-      const ma = spinT * 1.5 + 0.8, mr = 0.21;
-      const mp = [earthRp[0] + Math.cos(ma) * mr, earthRp[1] + Math.sin(ma) * mr * 0.45, earthRp[2] + Math.sin(ma) * mr * 0.9];
+      const ma = spinT * 2.1 + 0.8, mr = 0.21;
+      const mp = [earthRp[0] + Math.cos(ma) * mr, earthRp[1] + Math.sin(ma) * mr * 0.35, earthRp[2] + Math.sin(ma) * mr * 0.9];
       const sp = P(mp);
       items.push({ type: "moon", x: sp[0], y: sp[1], z: mp[2], k: FOCAL / (FOCAL - mp[2]), r: 0.021, col: mixRgb(cMain, [255, 255, 255], 0.55) });
     }
-    // 小行星带：火星与土星之间，持续缓慢公转（模型里唯一一直动的元素）
+    // 小行星带：火星与土星之间，按各自轨道速度绕太阳公转
     for (let i = 0; i < SOL_BELT.length; i++) {
       const b = SOL_BELT[i];
-      const ang = b.a + spinT * 0.10;
+      const ang = b.a + spinT * b.w + trk;
       const rp = rotate([Math.sin(ang) * b.r, b.y, Math.cos(ang) * b.r], aX, ay);
       const sp = P(rp);
       items.push({ type: "dot", x: sp[0], y: sp[1], z: rp[2], k: FOCAL / (FOCAL - rp[2]), r: 0.009 * b.s, col: mixRgb(cMain, cAlt, 0.5) });
     }
-    items.push({ type: "sun", x: cx, y: cy, z: 0 });
+    items.push({ type: "sun", x: sunX, y: sunY, z: sunRp[2] });
     items.sort((a, b) => a.z - b.z);
 
     const drawPlanet = (it) => {
@@ -1153,6 +1215,35 @@
         g.addColorStop(1, rgba(mixRgb(it.col, [28, 36, 62], 0.40), 0.96));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(it.x, it.y, rr, 0, TAU); ctx.fill();
+        // 自转：表面纹斑随经度从一侧转到另一侧（裁剪在球面内）
+        if (!reduceMotion) {
+          ctx.save();
+          ctx.beginPath(); ctx.arc(it.x, it.y, rr * 0.985, 0, TAU); ctx.clip();
+          const marks = SOL_MARKS[it.i];
+          const spin = spinT * SOL_SPIN[it.i];
+          for (let m = 0; m < marks.length; m++) {
+            const mk = marks[m];
+            const lon = mk.lon + spin;
+            const cl = Math.cos(mk.lat), sl = Math.sin(mk.lat);
+            const front = cl * Math.cos(lon);
+            if (front <= 0.04) continue;
+            const fx = it.x + Math.sin(lon) * cl * rr;
+            const fy = it.y - sl * rr;
+            const ms = mk.size * rr * (0.55 + 0.45 * front);
+            const g2 = ctx.createRadialGradient(fx, fy, 0, fx, fy, ms);
+            if (mk.light) {
+              g2.addColorStop(0, "rgba(255,255,255," + (0.34 * front).toFixed(3) + ")");
+              g2.addColorStop(1, "rgba(255,255,255,0)");
+            } else {
+              g2.addColorStop(0, rgba(mixRgb(it.col, [20, 26, 44], 0.62), 0.46 * front));
+              g2.addColorStop(1, rgba(mixRgb(it.col, [20, 26, 44], 0.62), 0));
+            }
+            ctx.fillStyle = g2;
+            ctx.beginPath(); ctx.arc(fx, fy, ms, 0, TAU); ctx.fill();
+          }
+          ctx.restore();
+          ctx.globalAlpha = baseA;
+        }
         ctx.strokeStyle = rgba(mixRgb(it.col, [255, 255, 255], 0.55), 0.28 + 0.30 * dk);
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(it.x, it.y, rr, 0, TAU); ctx.stroke();
@@ -1207,26 +1298,79 @@
         ctx.fillStyle = rgba(it.col, 0.14 + 0.46 * dk);
         ctx.beginPath(); ctx.arc(it.x, it.y, Math.max(0.6, it.r * S * it.k), 0, TAU); ctx.fill();
       } else if (it.type === "sun") {
-        const rr = SOL_SUN_R * S;
+        const rr = sunR;
+        const sunSpin = spinT * 0.85;
         const pulse = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(state.t * 1.1);
+        // 日冕射线：随太阳自转缓慢旋转，长短交替、各自呼吸
+        ctx.save();
+        ctx.translate(sunX, sunY);
+        for (let k = 0; k < 16; k++) {
+          const a0 = (k / 16) * TAU + sunSpin * 0.22;
+          const flick = reduceMotion ? 0.6 : 0.55 + 0.45 * Math.sin(state.t * (0.8 + (k % 5) * 0.17) + k * 1.7);
+          const len = rr * (1.32 + (k % 2 ? 0.20 : 0.46) * flick);
+          const wid = rr * (k % 2 ? 0.10 : 0.06);
+          const c = Math.cos(a0), s = Math.sin(a0);
+          const gx = ctx.createLinearGradient(c * rr * 0.94, s * rr * 0.94, c * len, s * len);
+          gx.addColorStop(0, rgba(warmHi, (solid ? 0.42 : 0.30) * (0.45 + 0.55 * flick)));
+          gx.addColorStop(0.55, rgba(warm, (solid ? 0.20 : 0.16) * (0.35 + 0.65 * flick)));
+          gx.addColorStop(1, rgba(warm, 0));
+          ctx.fillStyle = gx;
+          ctx.beginPath();
+          ctx.moveTo(c * rr * 0.90 - s * wid, s * rr * 0.90 + c * wid);
+          ctx.lineTo(c * len, s * len);
+          ctx.lineTo(c * rr * 0.90 + s * wid, s * rr * 0.90 - c * wid);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+        // 光晕
         const glowR = rr * (3.5 + pulse * 0.4);
-        const gr = ctx.createRadialGradient(cx, cy, rr * 0.45, cx, cy, glowR);
+        const gr = ctx.createRadialGradient(sunX, sunY, rr * 0.45, sunX, sunY, glowR);
         gr.addColorStop(0, rgba(warm, 0.40 + 0.10 * pulse));
         gr.addColorStop(0.36, rgba(warm, 0.15 + 0.05 * pulse));
         gr.addColorStop(1, rgba(warm, 0));
         ctx.fillStyle = gr;
-        ctx.beginPath(); ctx.arc(cx, cy, glowR, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(sunX, sunY, glowR, 0, TAU); ctx.fill();
         if (solid) {
-          const g = ctx.createRadialGradient(cx - rr * 0.30, cy - rr * 0.34, rr * 0.05, cx, cy, rr * 1.02);
+          const g = ctx.createRadialGradient(sunX - rr * 0.30, sunY - rr * 0.34, rr * 0.05, sunX, sunY, rr * 1.02);
           g.addColorStop(0, rgba(warmHi, 0.99));
           g.addColorStop(0.42, rgba(warm, 0.99));
           g.addColorStop(0.86, rgba(warmLo, 0.98));
           g.addColorStop(1, rgba(mixRgb(warmLo, [110, 56, 30], 0.35), 0.96));
           ctx.fillStyle = g;
-          ctx.beginPath(); ctx.arc(cx, cy, rr, 0, TAU); ctx.fill();
+          ctx.beginPath(); ctx.arc(sunX, sunY, rr, 0, TAU); ctx.fill();
+          // 太阳自转：黑子（暗）与光斑（亮）随经度转动，转到背面就消失
+          ctx.save();
+          ctx.beginPath(); ctx.arc(sunX, sunY, rr * 0.98, 0, TAU); ctx.clip();
+          for (let si = 0; si < SOL_SPOTS.length; si++) {
+            const sp0 = SOL_SPOTS[si];
+            const lon = sp0.lon + sunSpin;
+            const cl = Math.cos(sp0.lat), sl = Math.sin(sp0.lat);
+            const front = cl * Math.cos(lon);
+            if (front <= 0.05) continue;
+            const fx = sunX + Math.sin(lon) * cl * rr;
+            const fy = sunY - sl * rr;
+            const sz = sp0.size * rr * (0.40 + 0.60 * front);
+            const g2 = ctx.createRadialGradient(fx, fy, 0, fx, fy, sz);
+            if (sp0.dark) {
+              g2.addColorStop(0, rgba(mixRgb(warmLo, [118, 54, 26], 0.62), 0.62 * sp0.a * front));
+              g2.addColorStop(1, rgba(mixRgb(warmLo, [118, 54, 26], 0.62), 0));
+            } else {
+              g2.addColorStop(0, rgba(warmHi, 0.58 * sp0.a * front));
+              g2.addColorStop(1, rgba(warmHi, 0));
+            }
+            ctx.fillStyle = g2;
+            ctx.beginPath(); ctx.arc(fx, fy, sz, 0, TAU); ctx.fill();
+          }
+          ctx.restore();
+          ctx.globalAlpha = baseA;
+          ctx.strokeStyle = rgba(warmHi, 0.26); ctx.lineWidth = 1.1;
+          ctx.beginPath(); ctx.arc(sunX, sunY, rr, 0, TAU); ctx.stroke();
         } else {
-          // 线框太阳：经纬网格球 + 核心柔光
-          const unit = (p) => projectU([p[0] * SOL_SUN_R, p[1] * SOL_SUN_R, p[2] * SOL_SUN_R], cx, cy, S, FOCAL);
+          // 线框太阳：随自转旋转的经纬网格球 + 表面黑子环 + 核心柔光
+          const unit = (p) => {
+            const kz = FOCAL / (FOCAL - p[2] * SOL_SUN_R);
+            return [sunX + p[0] * SOL_SUN_R * S * kz, sunY - p[1] * SOL_SUN_R * S * kz, p[2]];
+          };
           const line = (pts) => {
             for (let k = 0; k < pts.length - 1; k++) {
               const a = pts[k], b = pts[k + 1];
@@ -1248,7 +1392,7 @@
             line(pts);
           }
           for (let mi = 0; mi < 3; mi++) {
-            const lon = (mi / 3) * Math.PI;
+            const lon = (mi / 3) * Math.PI + sunSpin;      // 经线随太阳自转
             const pts = [];
             for (let k = 0; k <= 30; k++) {
               const th = (k / 30) * TAU;
@@ -1258,12 +1402,25 @@
             }
             line(pts);
           }
-          const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, rr * 0.95);
+          for (let si = 0; si < SOL_SPOTS.length; si++) {
+            const sp0 = SOL_SPOTS[si];
+            const lon = sp0.lon + sunSpin;
+            const cl = Math.cos(sp0.lat), sl = Math.sin(sp0.lat);
+            const front = cl * Math.cos(lon);
+            if (front <= 0.18) continue;
+            const fx = sunX + Math.sin(lon) * cl * rr;
+            const fy = sunY - sl * rr;
+            const sz = sp0.size * rr * (0.45 + 0.55 * front);
+            ctx.strokeStyle = rgba(sp0.dark ? warmLo : warmHi, (sp0.dark ? 0.62 : 0.55) * front);
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.arc(fx, fy, sz, 0, TAU); ctx.stroke();
+          }
+          const cg = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, rr * 0.95);
           cg.addColorStop(0, rgba(warmHi, 0.88));
           cg.addColorStop(0.45, rgba(warm, 0.36));
           cg.addColorStop(1, rgba(warm, 0));
           ctx.fillStyle = cg;
-          ctx.beginPath(); ctx.arc(cx, cy, rr * 0.95, 0, TAU); ctx.fill();
+          ctx.beginPath(); ctx.arc(sunX, sunY, rr * 0.95, 0, TAU); ctx.fill();
         }
       }
     }
@@ -1791,6 +1948,25 @@
     const ax = keyPitch + state.pitchUser + state.py * 0.12 + bob;
     // 向左拖动 → 翻页进度 +1，同时模型按 turnRad 旋转；入场时额外旋转并减速归位
     const introSpin = (1 - spinE) * MODELS[modelKey].introSpin * TAU;
+    // 太阳系：行星按开普勒定律真实公转；相机以「当前页行星」的角速度反向旋转（追踪），
+    // 使它始终停在模型左前方的焦点，其余行星相对它公转。翻页换行星时平滑转过去。
+    let solarTrack = 0;
+    if (modelKey === "solar") {
+      if (reduceMotion) {
+        state.solarTrack = 0;
+      } else {
+        const act = clampPage(Math.round(turn));
+        const o = solOrbit(act, spinT);
+        const baseAng = STATION_FOCUS + act * MODELS.solar.turnRad;
+        let err = -(o.ang - baseAng) - state.solarTrack;
+        err = Math.atan2(Math.sin(err), Math.cos(err));
+        if (state.solarSnap) { state.solarTrack += err; state.solarSnap = false; }
+        else state.solarTrack += err * 0.085;
+      }
+      solarTrack = state.solarTrack;
+    }
+    // 注意：追踪角在 drawSolar 内部绕「轨道面法线」旋转（先转轨道面、再做俯仰），
+    // 不能直接加到 ay 上——否则倾斜后的椭圆会让被跟踪行星上下摆动。
     const ay = -turn * turnRad + state.px * 0.14 + sway + introSpin;
 
     // 模型切换入场

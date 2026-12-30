@@ -568,3 +568,44 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 - [ ] 用户确认：太阳系是否再大一点 / 行星配色是否合意；是否要默认模型改成太阳系。
 - [ ] 用户补充真实姓名 / 简介 / 城市 / 联系方式后替换占位文案。
 
+---
+
+## 阶段 13：太阳系真实运动（2026-12-30 17:20–17:39）
+
+### 用户需求原文
+
+> 这个太阳系最好像真实的一样，包括太阳，都是真实运动的。
+
+### 备份
+
+- 改动前已把阶段 12 版本完整备份到 `backups/light-iris-v8/`（`index.html` / `styles.css` / `script.js` / `earth-data.js` / `README.md` / `HANDOFF.md`）。回退：拷回根目录，或 `git revert <阶段13提交>`。
+
+### 实现要点（全部在 `script.js` 的太阳系段与 `render()`）
+
+1. **椭圆轨道 + 开普勒方程**：新增 `SOL_EC = [0.12, 0.02, 0.045, 0.085, 0.055]`；`solOrbit(i, T)` 由平近点角 `M = STATION_FOCUS + i·turnRad − π/2 + SOL_OMEGA[i]·T` 用 3 次牛顿迭代解开普勒方程得 `E`，再算轨道面坐标 `xo = r(cosE − e)`、`zo = −r√(1−e²)·sinE`（太阳在焦点，椭圆中心在 `(−r·e, 0)`）。`solPoint(xo, yp, zo, inc, aX, ay)` 先按轨道倾角绕 x 抬起，再随模型旋转。轨道环用同一组 `(xo, zo)` 画 96 段，所以轨道看起来是真实椭圆、太阳偏在焦点。
+2. **真实公转周期**：`SOL_PERIOD[i] = 32·(r_i / 1.02)^1.5`（真实秒，地球 32s；水星≈13.7s、金星≈22.2s、火星≈42.9s、土星≈57.1s）；`SOL_OMEGA[i] = TAU / (SOL_PERIOD[i]·0.48)`（`state.t` 每帧 +0.008，60fps 下 1s = 0.48 个 t 单位）。角速度恒定但椭圆轨道带来的真近点角变化让近日点更快。**注意**：之前误把 `SOL_OMEGA` 写成 `TAU/(P/0.48)`（少乘），已改正为 `TAU/(P*0.48)`。
+3. **相机跟随激活行星（`state.solarTrack`）**：行星真实公转后，若不处理当前页行星会离开焦点。`render()` 里取 `act = clampPage(Math.round(turn))`，计算激活行星相对其基准方位 `baseAng = STATION_FOCUS + act·turnRad` 的相位 `Δ = solOrbit(act, spinT).ang − baseAng`，目标 `solarTrack = −Δ`，误差 `wrapPi` 到 `(−π, π]` 后每帧 `* 0.085` 平滑跟随（`state.solarSnap` 在 `setModel("solar")` 时置真，首帧直接对齐）。**关键**：`solarTrack` 不能加到 `ay` 上——`rotate()` 是「先俯仰 `ax` 再偏航 `ay`」，被跟踪行星的纵向位置由俯仰前的 z 决定，直接改 `ay` 会让它在焦点上下摆动（实测截图 01 号跑到太阳上方）。正确做法是在 `drawSolar()` 里把整组轨道面坐标（行星 `orbs`、轨道环、小行星带）先绕轨道面法线转 `trk = state.solarTrack`：`xo' = xo·cos trk + zo·sin trk`、`zo' = −xo·sin trk + zo·cos trk`，再做倾角与模型旋转。这样激活行星在屏幕上完全锁在 `STATION_FOCUS`，其余行星相对它公转，轨道椭圆也随相机缓慢旋转。`reduceMotion` 下 `trk = 0`、`state.solarTrack = 0`。
+4. **太阳的真实运动**：
+   - 日冕：16 条射线随自转缓慢旋转（`sunSpin·0.22`），长短交替、各自呼吸，线性渐变从日面边缘到尖端淡出；实体/线框都画。
+   - 自转表面：`SOL_SPOTS`（固定种子 20270101，9 个，暗 3 亮 6）的经度 `lon = lon0 + sunSpin`（`sunSpin = spinT·0.85`），按球面投影到日面，`front = cos(lat)·cos(lon) > 0.05` 才画，带径向渐变；实体是黑子/光斑，线框是随自转移动的小圆环；线框经线也加上 `sunSpin`。
+   - 质心摆动：`SOL_MASS = [0.05, 0.12, 0.14, 0.08, 0.30]`，`bary = −Σ m_i·(xo_i, zo_i)·0.025`，太阳位置在轨道面内平移 `(baryX, baryZ)`，最大约 0.02（几个像素），会随土星等大行星公转缓慢画圈。
+   - 光晕继续按 `pulse` 呼吸。
+5. **行星自转**：`SOL_MARKS`（每颗 3 个，地球 5 个，固定种子）随 `spinT·SOL_SPIN[i]` 转动：`front = cos(lat)·cos(lon) > 0.04` 时在球面上画径向渐变亮/暗斑，裁剪在球内（实体模式）。
+6. **卫星 / 小行星带**：卫星公转角速度 `1.5 → 2.1`；小行星带每颗按 `w = SOL_OMEGA[2]·(1.02/r)^1.5` 各自绕转，并加上 `trk`。
+7. **`render()` 改动**：`ay` 恢复为 `-turn·turnRad + px·0.14 + sway + introSpin`（不加 `solarTrack`），新增 `solarTrack` 追踪计算块（仅 `modelKey === "solar"` 生效）。
+
+### 验证（无头 Chrome + CDP）
+
+- 新增 `.workbuddy/tests/solar_motion.mjs <page> <name> [0=线框]`：每 3 秒截一张舞台局部图，共 3 帧。
+- 目视 `v8b-p1-0/1/2`：01 号水星始终停在太阳左前方焦点（发光圈位置三帧不变），金星/地球/火星/土星与轨道椭圆持续绕转，太阳表面黑子三帧位置依次移动；`v8b-p5-0/2`：05 号土星（带环）锁在焦点，内行星快速绕转；`p-solar-2`（线框、03 号地球在焦点）、`p-solar-4`（线框、05 号土星在焦点）、`v8-solar-2-ti`（钛金实体）、`v8-solar-mobile`（390×844 竖线连到文字顶部）。
+- 拖动 `?model=solar` 向左 340px：`01 → 02`（`#about`），截图 `v8-solar-afterdrag` 中 02 号金星落在焦点，0 报错。
+- 回归：`pages`（6 模型 × 5 页）全部 `errors: []`；`drag` / `middrag` / `intro solar` / `mobile`（390×844 / 390×667）/ `tablet`（768×1024）全部 0 报错；布局尺寸与阶段 12 一致。
+- 帧率 `perf`：六个模型均 56–57 FPS（本轮机器负载下各模型一致，太阳系与几何/星云持平，无额外下降）。
+- `node --check script.js` 通过；正式代码中无调试残留。
+
+### 待办
+
+- [ ] 上线验证（提交后补）。
+- [ ] 用户确认：公转速度（地球 32s 一圈）是否合适；太阳黑子/日冕射线是否合意。
+- [ ] 用户补充真实姓名 / 简介 / 城市 / 联系方式后替换占位文案。
+
