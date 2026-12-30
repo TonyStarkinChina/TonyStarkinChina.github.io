@@ -520,7 +520,7 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 
 ### 待办
 
-- [ ] 上线验证（提交后补）。
+- [x] 上线验证（2026-12-30 16:10）：提交 `fc5aa27 feat: 移除钢铁侠、丝线有机化与弹性、星云真三维、文字错峰入场与舞台光` 已推送到 `main`（推送时代理短暂 504，重试后成功）。线上 `https://tonystarkinchina.github.io/` 核对：`index.html` 200 且已无 `ironman`（按钮 5 个）；`script.js` 200 含 `NEB_TILT`×2、`curveBow`×6、`quantRgb`×2 且无 `drawIronman`；`styles.css` 200 含 `pageIn`、`focus-visible`。
 - [ ] 用户确认：丝线粗细 / 弯曲幅度 / 光点数量是否合意；星云是否再放大或调色。
 - [ ] 用户补充真实姓名 / 简介 / 城市 / 联系方式后替换占位文案。
 
