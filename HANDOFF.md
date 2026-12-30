@@ -605,7 +605,7 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 
 ### 待办
 
-- [ ] 上线验证（提交后补）。
+- [x] 上线验证（2026-12-30 17:42）：提交 `7544468 feat: 太阳系真实运动（开普勒椭圆轨道、真实公转周期、太阳自转与质心摆动、行星自转）` 已推送到 `main`。Pages 构建接口该时段返回 404，改为直接核对线上：`index.html` 200；`script.js` 含 `SOL_EC`×3、`SOL_SPOTS`×6、`solOrbit`×3、`solarTrack`×9，已无旧的 `solOrbitPoint`；无头实拍线上 `?model=solar` 两张（间隔 2.5s）画面中行星位置与太阳黑子明显变化、01 号水星始终停在焦点，控制台 0 报错。
 - [ ] 用户确认：公转速度（地球 32s 一圈）是否合适；太阳黑子/日冕射线是否合意。
 - [ ] 用户补充真实姓名 / 简介 / 城市 / 联系方式后替换占位文案。
 
