@@ -434,4 +434,5 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 
 - [ ] 用户确认：是否需要把默认模型改成「钢铁侠」（当前默认仍是几何）；是否保留 6 个模型。
 - [ ] 用户补充真实姓名 / 简介 / 城市 / 联系方式后替换占位文案。
-- [ ] 上线：提交并推送后核对 Pages 与线上文件（6 个模型按钮、`stationPts`/`drawConnector`、`intro`）。
+- [x] 上线验证（2026-12-30）：提交 `41a5e54 feat: 六模型（含钢铁侠）+ 页面站点与连线 + 文案精简 + 模型入场序列` 已推送到 `main`，Pages 构建 `built`。线上 `https://tonystarkinchina.github.io/` 核对：`index.html` 200 且含 `data-model="ironman|helix|torus"`、已无 `hint/stat-model/hud-coords/node-tip`；`script.js` 200（78129 B，含 `drawIronman`/`drawConnector`/`drawTorus`/`drawHelix`/`introSpin`）；`earth-data.js`、`styles.css` 200。无头实拍线上 `?model=ironman` 首屏：加载后仅居中显示旋转中的钢铁侠（可见头盔背面穹顶线框、耳盘、颈部分段、胸甲方舟反应堆），与入场设计一致。
+- [ ] 说明：入场序列每次刷新都会播放（约 2.4s，任意输入可跳过）；如希望同一会话内只播一次，可在 `startIntro()` 前用 `sessionStorage` 判断。
