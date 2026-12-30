@@ -283,5 +283,5 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 - `node --check script.js` 通过；1440 / 768 / 390 三端真实浏览器渲染**控制台 0 报错**。
 - 浏览器度量对比：字号种类 16 → 9（含 code），玻璃模糊 13 → 3，1px 描边框 8 → 1，渐变填充 3 → 1（仅 ambience）+ 标题/CTA。
 - 桌面与移动端逐屏截图目视确认：首屏 7:5 对齐、3D 与文字零重叠、正文区 3D 完全淡出、作品行列表与筛选正常、移动端标题单行。
-- 提交并推送后核验 GitHub Pages 上线（见本节末尾记录）。
+- 提交 `4d56221` 已推送；Pages 构建 `built`（commit `4d56221`），线上已核验包含 `wrap header-inner`、`hero-grid`、`about-statement`、`works-layout` 与 `data-theme="iris"`。
 
