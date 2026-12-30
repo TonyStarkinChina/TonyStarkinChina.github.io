@@ -179,6 +179,7 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 - `node --check script.js` 通过。
 - 本机 Chrome headless 渲染 1440 / 768 / 390 三端，**控制台 0 报错**；三套主题与实体模式首屏截图均已人工审阅，排版、网格、3D 核心、主题切换器显示正常。
 - GitHub 实时 API 正常（当前 3 个公开仓库，作品卡与 3D 节点自动同步）。
+- 提交 `5d671cc` 已推送到 `main`；本机代理 `127.0.0.1:53946` 出现间歇性 504，重试后推送成功，`.git/config` 中保留该代理配置（换会话后若 push 失败，先检查该端口或删除 `http.proxy`）。
 - 注意：另装的 `design-taste` 技能有独立的「反 AI 味」house rules（禁等宽标签/编号/细线/卡片），与本轮用户明确要求的技术感线条与 HUD 相冲突，因此**其 FAIL 报告不作为本版验收标准**，仅借用其浏览器渲染截图能力。
 
 ### 待办
