@@ -78,10 +78,10 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 
 - [x] 重写 `index.html` / `styles.css` / `script.js`：3D 代码宇宙 + 交互 + GitHub 仓库自动加载（带静态兜底）
 - [x] 更新 `README.md` 为代码作品集说明
-- [ ] 提交本地改动并在 `HANDOFF.md` 追加记录
-- [ ] 创建 GitHub 仓库 `TonyStarkinChina/TonyStarkinChina.github.io` 并推送
-- [ ] 启用 GitHub Pages 并验证线上访问
-- [ ] 可选：创建个人简介仓库 `TonyStarkinChina/TonyStarkinChina`（Profile README）
+- [x] 提交本地改动并在 `HANDOFF.md` 追加记录
+- [x] 创建 GitHub 仓库 `TonyStarkinChina/TonyStarkinChina.github.io` 并推送
+- [x] 启用 GitHub Pages 并验证线上访问
+- [x] 创建个人简介仓库 `TonyStarkinChina/TonyStarkinChina`（Profile README）
 - [ ] 等用户提供抖音参考样例后按样例调整视觉细节
 
 ### 阶段 3 执行记录（13:40–13:50）
@@ -104,6 +104,31 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 - **后续接手务必使用 TonyStarkinChina（带 in），不要用 TonyStarkChina。**
 
 ---
+
+## 阶段 4：GitHub 授权、建仓、推送与 Pages 上线（2026-12-30 13:50–13:55）
+
+| 步骤 | 操作 | 结果 |
+|---|---|---|
+| 4.1 | 运行 `gh auth login --web --git-protocol https --hostname github.com` | 输出一次性代码，在已登录的 Chrome 打开 `github.com/login/device` 输入代码并点击 `Authorize github`；`gh auth status` 显示已登录 `TonyStarkinChina`（token 存于 Windows keyring，含 `gist / read:org / repo` 权限，自动过期刷新；**不在本文件记录任何 token**） |
+| 4.2 | `gh auth setup-git` | 设置 git credential helper 使用 gh 凭据 |
+| 4.3 | `git config --local http.proxy http://127.0.0.1:53946` | 仅在本仓库配置代理以绕过直连 SSL 握手失败；**注意：53946 是本次 WorkBuddy 会话的本地代理端口，换会话/换机器时若 push 失败需更新或删除该项** |
+| 4.4 | `gh repo create TonyStarkinChina.github.io --public --description ... --source=. --remote=origin --push` | 仓库创建成功；首次 push 因代理 504 / 空回复失败，重试 3 次后成功推送 `main` |
+| 4.5 | `gh api -X POST repos/TonyStarkinChina/TonyStarkinChina.github.io/pages ...` | 返回 409 `GitHub Pages is already enabled`；查询确认 `source: main /`，`html_url: https://tonystarkinchina.github.io/` |
+| 4.6 | 轮询 `https://tonystarkinchina.github.io/` 并查询 Pages 状态 | `HTTP 200`，`status: built`；桌面 Chrome 打开线上站点，3D 交互场景、开场动画、GitHub API 实时仓库列表（2 个公开仓库：`StarkIndustry`、`TonyStarkinChina.github.io`）均正常 |
+| 4.7 | 修正 `styles.css` 中 `.hud-left` 为 `position: absolute` | 避免固定 HUD 在滚动到作品区时压住卡片；随本文件一起再次提交推送 |
+
+## 阶段 5：GitHub 个人资料页布置（2026-12-30 13:56）
+
+- 创建公开仓库 `TonyStarkinChina/TonyStarkinChina`（GitHub Profile README 专用）。
+- 通过 GitHub API 写入 `README.md`：包含 3D 个人主页徽章与链接、`StarkIndustry` 与 Pages 仓库入口、待补充的技术栈/联系占位。
+- 后续只需编辑该仓库的 `README.md`，即可更新 `https://github.com/TonyStarkinChina` 资料页展示内容。
+
+## 当前线上产物
+
+- 3D 交互个人主页：https://tonystarkinchina.github.io/
+- 主页源码仓库：https://github.com/TonyStarkinChina/TonyStarkinChina.github.io
+- GitHub 个人资料页：https://github.com/TonyStarkinChina
+- 已有代码仓库：https://github.com/TonyStarkinChina/StarkIndustry
 
 ## 约定与注意事项
 
