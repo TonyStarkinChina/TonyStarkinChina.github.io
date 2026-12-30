@@ -3,32 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="TonyStarkinChina 的交互式 3D 代码作品集：转动右侧三维模型（几何 / 地球 / 星云）翻页阅读，实时同步 GitHub 公开仓库。" />
+  <meta name="description" content="TonyStarkinChina 的交互 3D 代码作品集：转动右侧三维模型翻页，查看代码作品。" />
   <title>TonyStarkinChina · 3D Code Universe</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body data-model="geometry">
-  <!-- 开场初始化动效（可跳过，回访自动略过） -->
+<body class="intro" data-model="geometry">
+  <!-- 开场（可跳过，同会话回访自动略过） -->
   <div id="boot" class="boot" aria-label="加载中">
     <div class="boot-inner">
       <div class="boot-logo"><span></span></div>
       <p class="boot-title">TONYSTARKINCHINA</p>
       <div class="boot-bar"><i id="boot-bar-fill"></i></div>
-      <button id="boot-skip" class="boot-skip" type="button">跳过 / SKIP</button>
+      <button id="boot-skip" class="boot-skip" type="button">跳过</button>
     </div>
   </div>
 
   <!-- 柔和渐变氛围光 + 全屏 3D 舞台 -->
   <div class="ambience" aria-hidden="true"></div>
-  <canvas id="scene" aria-label="可拖拽旋转的三维模型：几何、地球与星云，转动它翻到下一页"></canvas>
+  <canvas id="scene" aria-label="可拖拽旋转的三维模型：几何、钢铁侠、地球、星云、螺旋、星环"></canvas>
 
-  <!-- 渲染读数 -->
+  <!-- 渲染读数（点击 / V 键切换线框与实体） -->
   <button id="mode-toggle" class="hud" type="button" title="切换线框 / 实体渲染（快捷键 V）">
     <span class="hud-dot"></span><span id="hud-mode">WIREFRAME</span>
     <span class="hud-sep">/</span><span id="hud-fps">60 FPS</span>
   </button>
-  <div class="hud-coords" aria-hidden="true"><span id="hud-coords">X 0.00 · Y 0.00</span></div>
-  <div id="node-tip" class="node-tip" hidden></div>
   <div id="toast" class="toast" hidden></div>
 
   <header class="site-header">
@@ -59,16 +57,12 @@
         <div class="wrap page-grid">
           <div class="page-body hero-body">
             <h1>用代码<br />构建我的世界</h1>
-            <p class="lead"><strong>TonyStarkinChina</strong> 的代码空间。拖动右侧的三维模型旋转，像转动一件立体装置，逐页翻开我的作品与想法。</p>
+            <p class="lead"><strong>TonyStarkinChina</strong> · 代码作品集</p>
             <div class="page-actions">
               <button class="btn btn-primary" type="button" data-page="2">浏览代码作品</button>
               <a class="btn btn-ghost" href="https://github.com/TonyStarkinChina" target="_blank" rel="noopener">打开 GitHub</a>
             </div>
-            <dl class="hero-meta">
-              <div><dt>公开仓库</dt><dd id="stat-repos">--</dd></div>
-              <div><dt>当前模型</dt><dd id="stat-model" class="meta-accent">几何</dd></div>
-              <div><dt>数据状态</dt><dd id="stat-status">LIVE</dd></div>
-            </dl>
+            <p class="hero-stat"><b id="stat-repos">--</b><span>个公开仓库</span></p>
           </div>
         </div>
       </section>
@@ -79,12 +73,10 @@
           <div class="page-body">
             <div class="section-head">
               <h2>关于我</h2>
-              <p class="section-lead">以代码为作品，持续构建可交互的东西。</p>
             </div>
             <p class="about-statement">把想法写成能运行的程序，<br />再让它在三维空间里被看见。</p>
             <dl class="about-facts">
               <div><dt>GitHub</dt><dd><a href="https://github.com/TonyStarkinChina" target="_blank" rel="noopener">@TonyStarkinChina ↗</a></dd></div>
-              <div><dt>创作方向</dt><dd>Web / 工具 / 交互实验</dd></div>
               <div><dt>状态</dt><dd><i class="live-dot"></i>持续提交中</dd></div>
             </dl>
           </div>
@@ -97,15 +89,15 @@
           <div class="page-body works-body">
             <div class="section-head">
               <h2>代码作品</h2>
-              <p class="section-lead"><span id="repo-source" class="source-status">同步 GitHub 中…</span></p>
+              <p class="section-lead"><span id="repo-source" class="source-status">…</span></p>
             </div>
             <div class="filters" id="filters" role="group" aria-label="按语言筛选作品">
               <button class="filter active" data-lang="all" type="button">全部</button>
             </div>
             <div class="works-layout" id="works-grid">
-              <p class="loading-line">正在读取 GitHub 公开仓库…</p>
+              <p class="loading-line">加载中…</p>
             </div>
-            <p class="works-note">自动同步 GitHub 公开仓库 · <a href="https://github.com/TonyStarkinChina?tab=repositories" target="_blank" rel="noopener">查看全部仓库 ↗</a></p>
+            <p class="works-note"><a href="https://github.com/TonyStarkinChina?tab=repositories" target="_blank" rel="noopener">全部仓库 ↗</a></p>
           </div>
         </div>
       </section>
@@ -116,7 +108,6 @@
           <div class="page-body">
             <div class="section-head">
               <h2>技术栈</h2>
-              <p class="section-lead">不只是语法，更在意用它们做出什么。</p>
             </div>
             <div class="stack-cloud" id="stack-cloud"></div>
           </div>
@@ -128,12 +119,12 @@
         <div class="wrap page-grid">
           <div class="page-body">
             <h2 class="contact-title">一起做点<br />有意思的东西</h2>
-            <p class="lead">想聊代码、开源或任何有趣的想法，欢迎在 GitHub 找到我。</p>
+            <p class="lead">在 GitHub 找到我。</p>
             <div class="page-actions">
               <a class="btn btn-primary" href="https://github.com/TonyStarkinChina" target="_blank" rel="noopener">GitHub · TonyStarkinChina ↗</a>
               <button class="btn btn-ghost" type="button" data-page="0">回到首页</button>
             </div>
-            <p class="contact-foot">© <span id="year"></span> TonyStarkinChina · Interactive 3D Code Portfolio</p>
+            <p class="contact-foot">© <span id="year"></span> TonyStarkinChina</p>
           </div>
         </div>
       </section>
@@ -151,13 +142,15 @@
       </div>
     </nav>
 
-    <!-- 舞台控制：操作提示 + 模型切换 -->
+    <!-- 舞台控制：模型切换 -->
     <div class="stage-ui">
-      <p class="stage-hint" id="hint">向左拖动旋转模型 · 翻开下一页</p>
       <div class="seg model-switch" role="group" aria-label="选择三维模型">
         <button class="seg-btn active" type="button" data-model="geometry" aria-pressed="true">几何</button>
+        <button class="seg-btn" type="button" data-model="ironman" aria-pressed="false">钢铁侠</button>
         <button class="seg-btn" type="button" data-model="earth" aria-pressed="false">地球</button>
         <button class="seg-btn" type="button" data-model="nebula" aria-pressed="false">星云</button>
+        <button class="seg-btn" type="button" data-model="helix" aria-pressed="false">螺旋</button>
+        <button class="seg-btn" type="button" data-model="torus" aria-pressed="false">星环</button>
       </div>
     </div>
   </main>

@@ -356,3 +356,82 @@ git -c user.name=zhangzihao -c user.email=zhangzihao@cntcc.cn commit -m "init: �
 - [ ] 用户确认最终主题与默认模型后，可删除其余主题/模型（当前默认：虹彩 + 几何）。
 - [x] 上线验证：已提交并推送（`8070bc2 feat: 三模型（几何/地球/星云）+ 旋转翻页 Deck 重构`），Pages 构建 `built`；线上 `https://tonystarkinchina.github.io/` 核对通过：`index.html` 含 `deck` / `model-switch` / `earth-data.js` / `data-model="geometry"`，`earth-data.js` 200（9388 B，含 `EARTH_GRID`），`script.js` 200（含 `MODELS` / `drawEarth` / `drawNebula`），无头实拍首屏为 Deck 01/05 + 进度环 + 三模型切换，GitHub 仓库数正常加载。
 - [ ] 回退提示：`backups/light-iris-v4/` 是阶段 8（线上回退版）的备份；阶段 9 本身尚无额外备份目录，如需回退阶段 9 可用 `git revert 8070bc2` 或 `git checkout e7d3996 -- index.html styles.css script.js README.md`（并移除 `earth-data.js`）。
+
+
+---
+
+## 阶段 10：模型扩充（+钢铁侠/螺旋/星环）、页面站点与连线、文案精简、模型入场序列（2026-12-30 15:23–16:05）
+
+### 用户需求（原文要点）
+
+1. 右侧模型太少，多做几类不同的，甚至做个钢铁侠的模型；2. 右侧模型和右边（文字）的关系现在只是进度条，把每页做成每个模型的一部分，用曲线连接到左边文字，让模型与文字有机结合；3. 页面很多说明书式介绍，显得 AI 又多余，删掉不必要文字只留关键内容；4. 进入界面先只有模型，然后开始旋转，之后再出现后面的内容。改动前先备份。
+
+### 备份
+
+- 改动前已把阶段 9 版本完整备份到 `backups/light-iris-v5/`（`index.html` / `styles.css` / `script.js` / `earth-data.js` / `README.md` / `HANDOFF.md`）。回退阶段 10：把这些文件拷回根目录，或 `git revert <阶段10提交>`。
+
+### 本次改动
+
+**1. 模型从 3 个扩到 6 个（`MODELS` + 6 个 draw 函数）**
+
+| key | 标签 | 实现要点 | turnRad（每页弧度） |
+|---|---|---|---|
+| `geometry` | 几何 | 原二十面体+八面体+3 道轨道环；删掉了旧的环绕作品方块与悬停提示（与新站点体系重复） | 2π/5 |
+| `ironman` | 钢铁侠 | 自绘 3D 半身像：低多边形椭球头盔穹顶（20×10 网格，按法线光照着色/线框经纬网）、金色面甲（20 点轮廓 + 12 组甲片线 + 发光双眼 + 嘴部开槽）、方舟反应堆（外环/中环/8 辐条/发光核心/径向光晕）、胸甲肩甲（16 点轮廓，z 向余弦弯曲）、颈部 3 道分段、耳侧圆盘（3D 圆环投影）。头部按 `ay` 转，躯干只跟 55%、颈部 78%，像会转头的半身像；`turnRad=0.22`，第 5 页约转 50° 面向文字 | 0.22 |
+| `earth` | 地球 | 原大陆点阵+经纬网+大气光晕；取消持续自转改为 ±0.09rad 轻微摆动（站点才能停在焦点） | 2π/5 |
+| `nebula` | 星云 | 原预烘焙三旋臂纹理；同样取消持续自转；站点用与纹理完全相同的 2D 旋转+squash 仿射计算 | 2π/5 |
+| `helix` | 螺旋 | 双链珠链（各 46 球 + 连线）+ 8 根碱基对横档，深度排序绘制；站点沿 A 链按 72° 方位差分布（`HX_K` 扭转率反推高度） | 2π/5 |
+| `torus` | 星环 | 28×10 环面网格，倾斜 0.62rad 俯视；线框按深度渐变画平行圈/剖圈，实体按旋转法线光照填四边形；站点在外赤道 | 2π/5 |
+
+**2. 页面站点 + 连接曲线（取代旧的进度环 `drawGauge`）**
+
+- 每个 draw 函数结束时写入 `stationPts[i] = { x, y, d }`（屏幕坐标 + 深度），5 个站点在模型局部坐标系里按 `STATION_FOCUS + i·turnRad` 排方位，因此**转到第 i 页时站点 i 恰好位于模型左前方**（ironman 例外：5 个站点固定在额冠/面甲/反应堆/左肩/右耳，随头部或躯干旋转）。
+- `drawStations()`：未激活站点=小圆点+9.5px 编号（随深度淡出，背面隐藏）；激活站点=渐变光环 + 脉冲圈 + 11px 编号 + 白色描边保证可读。
+- `drawConnector()`：起点取相邻两站按 turn 小数 `smoothstep` 插值（拖动时在站点间平滑过渡），终点取文字块锚点（桌面=`.page-body` 右缘中点 +14px；移动端=顶部中点 -14px），三次贝塞尔（桌面水平切线 / 移动端竖直切线），三段主题色渐变描边 + 柔和底线 + 端口圆环；翻页落定时用 `state.curveBorn` 播放 420ms「生长」动画。
+- 锚点用 `offsetLeft/offsetTop` 静态测量（`measureAnchors`，resize / 字体就绪 / 仓库渲染后重算），`anchorAt()` 再加上与页面转场相同的位移偏移 —— 过程中修复了「用 `getBoundingClientRect` 在入场 reveal=0 时测量导致锚点偏右 26px」的问题。
+
+**3. 文案精简（只留关键内容）**
+
+- 删除：舞台操作提示「向左拖动旋转模型 · 翻开下一页」、HUD 下方坐标读数 `X/Y`、首页说明段（改为「TonyStarkinChina · 代码作品集」）、首页「当前模型 / 数据状态」两项统计（只留「N 个公开仓库」）、关于页引导语与「创作方向」、作品页「同步 GitHub 中… / 自动同步 GitHub 公开仓库 ·」、技术栈引导语「不只是语法，更在意用它们做出什么」。
+- 作品卡片：无描述时不再填占位句（省略 `<p>`/行描述）；`repo-source` 只显示 `LIVE` / `LOCAL`；版权行精简为「© 年份 TonyStarkinChina」；toast 与 boot 提示也去掉「/ SKIP」「//」等装饰字。
+
+**4. 入场序列（模型 → 旋转 → 落位 → 内容）**
+
+- `body.intro` 初始隐藏顶栏 / 分页 / 模型切换 / HUD / 页面文字（CSS 过渡）。`finishBoot()` 调用 `startIntro()` 记 `state.introStart`。
+- 时间轴（ms，`T_*` 常量）：0–420 模型在屏幕中心淡入放大（0.84→1.0）；220–1370 额外旋转 `introSpin` 圈并 `easeOutCubic` 减速归零；620–1600 从居中大尺寸滑到右侧舞台（`getStage()`）；1480 移除 `body.intro` 顶栏/底栏滑入；1540–2160 页面文字淡入并左移到位；1760–2380 连线生长；2420 结束。总长约 2.4s（boot 首访约 0.6s，之后会话内跳过）。
+- 任意键 / 点击 / 滚轮 / 触摸在入场中都会 `skipIntro()`（跳到终态且不触发翻页）；`prefers-reduced-motion` 下直接显示终态。
+- `render()` 改为脚本加载后立即启动（不再等 `loadRepos`），`loadRepos` 增加 7s `AbortController` 超时；`state.modelBorn=0` 使首次入场不带切换涟漪。
+- 移动端布局随之调整：模型切换与分页都放到底部（`stage-ui bottom:48px`、`pager bottom:14px`），文字区上移（桌面 ≤880px `padding-top: 0.375·deck-h`，矮屏 `0.345`，底部留 112/100px），给连线留出纵向空间。
+
+### 本次文件改动
+
+| 文件 | 改动 |
+|---|---|
+| `index.html` | 精简全部文案；`body.intro`；删除 `#hud-coords`、`#node-tip`、`#hint`、`#stat-model`、`#stat-status`；模型按钮扩为 6 个（几何/钢铁侠/地球/星云/螺旋/星环） |
+| `styles.css` | 新增 `body.intro` 入场显隐与 header/pager/stage-ui/hud 过渡；`.hero-meta`→`.hero-stat`；`.about-facts` 改 flex；移动端站位调整；删 `.hud-coords`/`.node-tip`/`.stage-hint` |
+| `script.js` | 重写为 v2：6 模型引擎、站点与连线、入场时间轴、锚点测量、精简文案逻辑；删除 `drawGauge`/节点悬停/提示语 |
+| `README.md` | 更新为 Deck v2 特性、目录、修改指引 |
+
+### 过程中发现并修复的问题
+
+1. `finishBoot()` 在脚本前部执行却引用后面才声明的 `reduceMotion`（TDZ）→ 把 `reduceMotion` 提前到文件顶部；`resize()` 首次调用提前到 `isMobile` 定义之后，否则 `buildStars` 在 W=0 时生成微粒。
+2. 连线终点偏右 26px：`measureAnchors` 早期依赖 `getBoundingClientRect` 与 `pageOffset` 反推，入场 reveal=0 时隐藏页未写 transform 导致偏差 → 改用 `offsetLeft/offsetTop` 静态布局测量。
+3. 星环线框过淡（0.045+0.34·dk、线宽 1）→ 提到 `0.11+0.58·dk`、线宽 `0.8+0.7·dk`。
+4. 钢铁侠首版：嘴部黑条过重、鼻梁线过长像长鼻子、翻到第 5 页躯干随头扭 60° 显扭曲 → 嘴槽改窄改暖色、鼻线缩短、`turnRad` 0.26→0.22、躯干/颈部用 0.55/0.78 倍旋转，站点 2/3 跟随躯干。
+5. 几何模型旧「作品节点方块 + 悬停打开仓库 + `#node-tip`」与新站点体系重复且 5 站+8 方块过密 → 移除，悬停逻辑与 `handleTap` 只保留连点 5 次切高对比彩蛋。
+
+### 验证（无头 Chrome，CDP 真实鼠标/滚轮/键盘事件）
+
+- 验证脚本：`.workbuddy/tests/shots.mjs`（静态服务 + `design-taste` 的 `lib-cdp.mjs`，场景 `models` / `pages` / `mobile` / `tablet` / `intro` / `drag` / `middrag` / `one`），截图存 `.workbuddy/tests/out/`（均被 .gitignore 忽略）。
+- `node --check script.js` 通过；所有场景控制台 **0 报错**。
+- 6 模型 × 线框/实体截图目视：几何、钢铁侠、地球、星云、螺旋、星环均正常；珍珠/虹彩/钛金主题下连线颜色随主题变化；钢铁侠保留红金配色。
+- 6 模型 × 5 页截图：每一页的激活站点都位于模型左前方并正确连到当前页文字块右缘（桌面）/ 顶部（移动端）；旋转后各模型背面/侧面可正常渲染（钢铁侠第 5 页转头约 50°，面甲半侧可见、耳侧站点 05 连到联系页）。
+- 入场：`intro` 场景按时间点记录 —— 0–700ms boot 淡出；1000–1300ms 仅模型居中大尺寸旋转（顶栏 opacity 0、页面 opacity 0）；1650ms 模型滑向舞台；1950ms `body.intro` 移除；2250ms 页面文字 opacity 0.77；2700ms 全部就位。`reducedMotion` 模拟下加载即终态（header opacity 1、page opacity 1）。
+- 交互：向左拖 340px → 01→02（`#about`）；滚轮 → 03；导航按钮生效；中途截图（middrag）连线与高亮正常；模型切换后 420ms 连线重新生长。
+- 响应式度量：1440×900 内容块 [160,259,785,613]、模型切换 [886..1231, 839..876] 不重叠；768×1024 作品页 [31,419,737,725] 与底部切换/分页无重叠；390×844 作品页底 673 < 切换 760/分页 807；390×667 作品页底 546 < 切换 587/分页 632。矮屏手机与平板截图目视完整单屏。
+
+### 待办
+
+- [ ] 用户确认：是否需要把默认模型改成「钢铁侠」（当前默认仍是几何）；是否保留 6 个模型。
+- [ ] 用户补充真实姓名 / 简介 / 城市 / 联系方式后替换占位文案。
+- [ ] 上线：提交并推送后核对 Pages 与线上文件（6 个模型按钮、`stationPts`/`drawConnector`、`intro`）。

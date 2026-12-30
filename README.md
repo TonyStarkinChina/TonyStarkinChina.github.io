@@ -1,36 +1,40 @@
 # TonyStarkinChina · Interactive 3D Code Universe
 
-一个**可交互的三维动画个人主页**：右侧是一台「立体翻页装置」，转动三维模型（几何 / 地球 / 星云）即可翻到下一页；作品以代码项目为主。纯原生 HTML / CSS / JavaScript，零第三方依赖，托管在 GitHub Pages。
+一个**可交互的三维动画个人主页**：右侧是一台「立体翻页装置」，转动三维模型（几何 / 钢铁侠 / 地球 / 星云 / 螺旋 / 星环）即可翻到下一页；每个页面是模型上的一个站点，一条渐变曲线把当前站点连到左侧文字。作品以代码项目为主。纯原生 HTML / CSS / JavaScript，零第三方依赖，托管在 GitHub Pages。
 
 线上地址：https://tonystarkinchina.github.io/
 
-## 交互特性（Deck 版）
+## 交互特性（Deck v2）
 
-- **旋转翻页，取代滚轮长页**：共 5 页（首页 / 关于 / 代码作品 / 技术栈 / 联系），每页占满一屏。在画面上按住**向左拖动** → 模型跟着手指转动，内容随旋转进度向左滑出、下一页从右侧滑入；松手自动吸附到最近一页。向右拖动回到上一页。
-- **三种替代操作**：滚轮 / 触控板翻页；键盘 `←` `→` `↑` `↓` `空格` `PageUp/Down` `Home/End` 或数字 `1–5`；点击顶部导航、底部分页标签或页内按钮。URL 会同步为 `#about` / `#works` / `#stack` / `#contact`，可直接分享定位。
-- **三套可切换的三维模型**（底部舞台的「几何 / 地球 / 星云」，与主题选项同样式，选择本地记忆）：
-  - **几何**：正二十面体 + 八面体嵌套线框，轨道上环绕 GitHub 仓库节点（悬停显示项目，点击直达仓库）。
-  - **地球**：2258 个大陆点阵（Natural Earth 1:110m 等面积采样）+ 经纬网 + 大气光晕，按主题渐变着色。
-  - **星云**：三旋臂云气 + 星点，离屏预烘焙纹理，随旋转转动并缓慢自转。
-- **旋转进度环**：围绕模型的 4 段弧线对应 4 次翻页，随拖动实时填充。
-- **代码作品自动同步**：前端读取 GitHub 公开 API（`TonyStarkinChina`），单页展示「1 张精选横卡 + 最多 3 行」，支持按语言筛选；API 不可用时降级为内置占位项目。
-- **三套苹果风浅色渐变主题**：虹彩（默认）/ 珍珠 / 钛金，3D 配色随主题同步；线框 / 实体双模式（按 `V` 或点右上角 HUD）。
+- **入场序列**：加载后先只出现模型（居中放大 + 聚光光晕），随即开始旋转并减速，随后模型滑到右侧舞台，顶栏、底栏与当前页文字、连线依次出现；按任意键 / 点击 / 滚轮可跳过。
+- **旋转翻页，取代滚轮长页**：共 5 页（首页 / 关于 / 代码作品 / 技术栈 / 联系），每页占满一屏。按住**向左拖动** → 模型跟着手指转动，内容随旋转进度向左滑出、下一页从右侧滑入；松手自动吸附。向右拖动回到上一页。
+- **页面 = 模型的一部分**：每个模型上有 `01–05` 五个站点，随模型旋转；转到第 i 页时站点 i 正好停在模型左前方并被点亮，一条贝塞尔渐变曲线从该站点连到左侧文字块的边缘端口（移动端则连到文字块正上方）。拖动过程中连线在两个站点之间平滑过渡。
+- **替代操作**：滚轮 / 触控板；键盘 `←` `→` `↑` `↓` `空格` `PageUp/Down` `Home/End` 或数字 `1–5`；顶栏导航、底部分页、页内按钮。URL 同步 `#about` / `#works` / `#stack` / `#contact`。
+- **六套可切换的三维模型**（底部「几何 / 钢铁侠 / 地球 / 星云 / 螺旋 / 星环」，选择本地记忆）：
+  - **几何**：正二十面体 + 八面体嵌套线框 + 三道轨道环。
+  - **钢铁侠**：自绘 3D 半身像——低多边形红色头盔穹顶 + 金色面甲（甲片分割线、发光双眼、嘴部开槽）+ 方舟反应堆 + 胸甲肩甲 + 耳侧圆盘；翻页时头部转动而躯干只跟 55%，像一座会转头的半身像。
+  - **地球**：2258 个大陆点阵（Natural Earth 1:110m 等面积采样）+ 经纬网 + 大气光晕，每翻一页转过 72° 经度。
+  - **星云**：三旋臂云气 + 星点，离屏预烘焙纹理，旋转与站点共用同一套仿射变换。
+  - **螺旋**：双螺旋珠链 + 8 根碱基对横档，站点沿一条链螺旋分布。
+  - **星环**：渐变环面（28×10 网格），线框为渐变经纬网，实体为带光照的渐变曲面。
+- **代码作品自动同步**：前端读取 GitHub 公开 API（`TonyStarkinChina`），单页展示「1 张精选横卡 + 最多 3 行」，支持按语言筛选；API 不可用（或 7 秒超时）降级为内置占位项目。
+- **三套浅色渐变主题**：虹彩（默认）/ 珍珠 / 钛金，3D 与连线配色随主题同步；线框 / 实体双模式（按 `V` 或点右上角 HUD）。
 - **彩蛋**：连点模型 5 次或按 `E` 切换高对比模式。
-- **URL 参数**：`?theme=pearl|titanium`、`?model=geometry|earth|nebula`、`?mode=solid`、`?page=1..5`。
-- **响应式**：桌面右侧舞台 + 左侧内容；≤880px 上方舞台 + 下方内容；矮屏手机会压缩舞台并减少作品行数，筛选标签横向滑动而非换行溢出。
+- **URL 参数**：`?theme=pearl|titanium`、`?model=geometry|ironman|earth|nebula|helix|torus`、`?mode=solid`、`?page=1..5`、`#about` 等。
+- **响应式**：桌面右侧舞台 + 左侧文字；≤880px 上方舞台 + 下方文字，模型切换与分页收在底部；矮屏手机会压缩舞台并减少作品行数，筛选标签横向滑动。
+- **可访问性**：`prefers-reduced-motion` 下跳过入场旋转与动画，直接显示内容。
 
 ## 目录结构
 
 ```text
 .
-├── index.html          # 5 个全屏页面 + 顶栏 / 底部分页 / 舞台模型切换
-├── styles.css          # 设计令牌（8pt 间距 / 字号 / 栅格）+ body[data-theme] 三套浅色主题 + 视口高度自适应
-├── script.js           # CONFIG / THEMES / MODELS / PAGES；Canvas 2D 引擎；Deck 翻页控制器
-├── earth-data.js       # 地球大陆点阵（360 网格编码，约 9KB，由 Natural Earth 公有领域数据生成）
+├── index.html          # 5 个全屏页面 + 顶栏 / 底部分页 / 模型切换（文案精简，仅保留关键内容）
+├── styles.css          # 设计令牌 + 三套浅色主题 + body.intro 入场显隐 + 视口高度自适应
+├── script.js           # CONFIG / THEMES / MODELS / 入场时间轴 / 6 个模型引擎 / 站点与连线 / Deck 控制器
+├── earth-data.js       # 地球大陆点阵（网格编码，约 9KB，由 Natural Earth 公有领域数据生成）
 ├── HANDOFF.md          # 交接记录：每一步环境操作、文件改动、决策与待办（换 AI 接手必读）
-├── backups/            # 历史备份：original-v1、editorial-variant、tech-dark-v2、light-iris-v3、light-iris-v4
-├── .nojekyll           # GitHub Pages 静态托管标记
-└── assets/works/       # 预留作品图片目录
+├── backups/            # 历史备份：original-v1、editorial-variant、tech-dark-v2、light-iris-v3、v4、v5
+└── assets/             # 预留作品图片目录
 ```
 
 ## 本地预览
@@ -42,13 +46,15 @@ python -m http.server 8000
 
 ## 个性化修改
 
-1. **个人信息**：`index.html` 各 `.page` 区块（姓名、简介、方向、联系方式）。
+1. **页面文案**：`index.html` 各 `.page` 区块（当前已精简，只留标题、作品、技术栈、链接与仓库数）。
 2. **配色与视觉风格**：`styles.css` 的 `body[data-theme]` + `script.js` 的 `THEMES`（3D 同步配色）。
-3. **模型**：`script.js` 的 `MODELS`（标签、每页旋转弧度 `turnRad`）与 `drawGeometry` / `drawEarth` / `drawNebula`。
-4. **页数与顺序**：`script.js` 的 `PAGES`、`PITCH_KEYS`（每页模型俯仰姿态）与 `index.html` 的 `.page` 区块、底部分页按钮需保持一致。
-5. **作品展示规则**：`script.js` 的 `loadRepos()`（过滤 fork、排序、`MAX_SHOWN_REPOS = 4`，矮屏手机 3 条；3D 节点上限 8）。
-6. **地球点阵**：`earth-data.js`（生成方法见 `HANDOFF.md` 阶段 9；也可直接替换为其他大陆数据）。
-7. 每做完一次改动，请在 `HANDOFF.md` 追加记录。
+3. **模型**：`script.js` 的 `MODELS`（标签、每页旋转弧度 `turnRad`、入场旋转圈数 `introSpin`）与 `drawGeometry` / `drawIronman` / `drawEarth` / `drawNebula` / `drawHelix` / `drawTorus`；模型内写 `stationPts[i]` 即完成该模型的页面站点。
+4. **站点朝向**：`STATION_FOCUS`（激活站点在模型上的方位角，默认 -0.32，朝向左前方）。
+5. **入场节奏**：`T_SPIN / T_GLIDE / T_UI / T_CONTENT / T_CONN / T_END` 毫秒常量，配合 `styles.css` 的 `body.intro` 规则。
+6. **页数与顺序**：`script.js` 的 `PAGES`、`PITCH_KEYS` 与 `index.html` 的 `.page` 区块、底部分页按钮需保持一致。
+7. **作品展示规则**：`script.js` 的 `loadRepos()`（过滤 fork、`MAX_SHOWN_REPOS = 4`，矮屏手机 3 条）。
+8. **地球点阵**：`earth-data.js`（生成方法见 `HANDOFF.md` 阶段 9）。
+9. 每做完一次改动，请在 `HANDOFF.md` 追加记录。
 
 ## 更新上线
 
